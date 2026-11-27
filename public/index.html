@@ -5,7 +5,7 @@
 <meta name="theme-color" content="#4a1424">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Overpass:wght@600;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Overpass:wght@600;800&family=Pixelify+Sans:wght@500;700&display=swap">
 <style>
 /* Layout: full-bleed 3D canvas with HUD pinned to the safe-area corners. One look (game), both host themes. */
 :root {
@@ -16,7 +16,7 @@
   --ink: #16161a;
   --bus: #d3271b;
   --glass: rgba(22, 18, 24, 0.62);
-  --display: "Bricolage Grotesque", "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  --display: "Pixelify Sans", "Bricolage Grotesque", "Avenir Next", system-ui, sans-serif;
   --plate: "Overpass", "Helvetica Neue", Arial, sans-serif;
   color-scheme: dark;
 }
@@ -24,7 +24,7 @@ html, body { height: 100%; }
 [hidden] { display: none !important; }
 body { margin: 0; background: #9fb6c9; color: var(--cream); font-family: var(--plate); overflow: hidden; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 #game { position: fixed; inset: 0; touch-action: none; }
-#game canvas { display: block; width: 100%; height: 100%; }
+#game canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; image-rendering: crisp-edges; }
 
 .hud { position: fixed; pointer-events: none; z-index: 5; }
 #sign { top: calc(env(safe-area-inset-top, 0px) + 12px); left: max(12px, env(safe-area-inset-left, 0px)); background: var(--sign); color: var(--ink); border: 3px solid var(--ink); border-radius: 6px; box-shadow: 0 0 0 3px var(--sign), 0 6px 18px rgba(0,0,0,.25); padding: 6px 12px 4px; max-width: min(58vw, 340px); transition: opacity .3s; }
@@ -77,6 +77,7 @@ button.chip:focus-visible, .sheet button:focus-visible, #start:focus-visible { o
   <canvas id="mini" width="236" height="236" aria-label="Minimap"></canvas>
   <div class="chip" id="count"><span class="wing" aria-hidden="true"></span><span id="countN">0 / 12</span></div>
   <button class="chip" id="placesBtn" type="button">Places</button>
+  <button class="chip" id="lookBtn" type="button">Look: Pixel</button>
 </div>
 <div id="near" class="hud"></div>
 <div id="toast" class="hud"></div>
@@ -817,32 +818,34 @@ function streetNearest(W, x, z) {
 
 // ---------- characters ----------
 const charGeo = {
-  body: new THREE.CapsuleGeometry(0.3, 0.42, 4, 10),
-  head: new THREE.SphereGeometry(0.27, 16, 12),
-  eye: new THREE.SphereGeometry(0.045, 8, 6),
-  limb: new THREE.CapsuleGeometry(0.095, 0.42, 3, 8),
-  hair: new THREE.SphereGeometry(0.285, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55),
-  shoe: new THREE.BoxGeometry(0.17, 0.1, 0.28),
+  body: new THREE.BoxGeometry(0.56, 0.7, 0.34),
+  head: new THREE.BoxGeometry(0.48, 0.48, 0.46),
+  eye: new THREE.BoxGeometry(0.08, 0.1, 0.02),
+  limb: new THREE.BoxGeometry(0.2, 0.56, 0.22),
+  hair: new THREE.BoxGeometry(0.52, 0.16, 0.5),
+  hairBack: new THREE.BoxGeometry(0.52, 0.3, 0.1),
+  shoe: new THREE.BoxGeometry(0.22, 0.12, 0.32),
 };
 const matCache = new Map();
 const lam = (hex) => { if (!matCache.has(hex)) matCache.set(hex, new THREE.MeshLambertMaterial({ color: hex })); return matCache.get(hex); };
 function makeChar(p) {
   const root = new THREE.Group();
   const hips = new THREE.Group(); hips.position.y = 0.62; root.add(hips);
-  const body = new THREE.Mesh(charGeo.body, lam(p.top)); body.position.y = 0.42; hips.add(body);
-  const head = new THREE.Group(); head.position.y = 1.08; hips.add(head);
+  const body = new THREE.Mesh(charGeo.body, lam(p.top)); body.position.y = 0.4; hips.add(body);
+  const head = new THREE.Group(); head.position.y = 1.0; hips.add(head);
   head.add(new THREE.Mesh(charGeo.head, lam(p.skin)));
-  const hair = new THREE.Mesh(charGeo.hair, lam(p.hair)); hair.rotation.x = -0.35; hair.position.z = -0.02; head.add(hair);
-  for (const s of [-1, 1]) { const e = new THREE.Mesh(charGeo.eye, lam(0x141414)); e.position.set(s * 0.1, 0.03, 0.24); head.add(e); }
+  const hair = new THREE.Mesh(charGeo.hair, lam(p.hair)); hair.position.set(0, 0.22, -0.01); head.add(hair);
+  const hairB = new THREE.Mesh(charGeo.hairBack, lam(p.hair)); hairB.position.set(0, 0.06, -0.22); head.add(hairB);
+  for (const s of [-1, 1]) { const e = new THREE.Mesh(charGeo.eye, lam(0x141414)); e.position.set(s * 0.11, 0.02, 0.235); head.add(e); }
   const legs = [], arms = [];
   for (const s of [-1, 1]) {
-    const hip = new THREE.Group(); hip.position.set(s * 0.13, 0.08, 0); hips.add(hip);
+    const hip = new THREE.Group(); hip.position.set(s * 0.15, 0.08, 0); hips.add(hip);
     const leg = new THREE.Mesh(charGeo.limb, lam(p.legs)); leg.position.y = -0.3; hip.add(leg);
-    const shoe = new THREE.Mesh(charGeo.shoe, lam(p.shoe)); shoe.position.set(0, -0.6, 0.05); hip.add(shoe);
+    const shoe = new THREE.Mesh(charGeo.shoe, lam(p.shoe)); shoe.position.set(0, -0.6, 0.04); hip.add(shoe);
     legs.push(hip);
-    const sh = new THREE.Group(); sh.position.set(s * 0.37, 0.7, 0); hips.add(sh);
-    const arm = new THREE.Mesh(charGeo.limb, lam(p.top)); arm.position.y = -0.27; arm.scale.setScalar(0.85); sh.add(arm);
-    sh.rotation.z = s * 0.12;
+    const sh = new THREE.Group(); sh.position.set(s * 0.38, 0.72, 0); hips.add(sh);
+    const arm = new THREE.Mesh(charGeo.limb, lam(p.top)); arm.position.y = -0.26; arm.scale.set(0.9, 0.95, 0.9); sh.add(arm);
+    sh.rotation.z = s * 0.05;
     arms.push(sh);
   }
   root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
@@ -852,12 +855,12 @@ function makeChar(p) {
 function animChar(ch, speed, dt) {
   const u = ch.userData;
   const amp = clamp(speed / 3, 0, 1.1);
-  u.phase += dt * (3 + speed * 2.1);
+  u.phase += dt * (3 + Math.min(speed, 9) * 1.6);
   const s = Math.sin(u.phase);
   u.legs[0].rotation.x = s * 0.7 * amp; u.legs[1].rotation.x = -s * 0.7 * amp;
   u.arms[0].rotation.x = -s * 0.6 * amp; u.arms[1].rotation.x = s * 0.6 * amp;
   u.hips.position.y = 0.62 + Math.abs(Math.cos(u.phase)) * 0.06 * amp;
-  u.hips.rotation.x = speed > 5 ? 0.18 : 0.04 * amp;
+  u.hips.rotation.x = speed > 8 ? 0.22 : 0.05 * amp;
   if (amp < 0.05) { u.head.rotation.y = Math.sin(performance.now() / 1400 + u.phase) * 0.25; } else u.head.rotation.y *= 0.9;
 }
 const PALETTE = {
@@ -872,9 +875,8 @@ const pick = (a) => a[Math.floor(rnd() * a.length)];
 // ---------- main ----------
 const container = $('game');
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', logarithmicDepthBuffer: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 container.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 const SKY = new THREE.Color(0xb7cbdc);
@@ -897,10 +899,53 @@ sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.04;
 scene.add(sun, sun.target);
 const SUN_DIR = new THREE.Vector3(-0.55, 1, 0.35).normalize();
 
+// ---------- pixel-art pipeline ----------
+// The scene renders into a small target; a post pass posterises colours with ordered (Bayer)
+// dithering and draws dark outlines where depth jumps; the browser then upscales with crisp pixels.
+const LOOKS = [{ name: 'Pixel', rows: 360, levels: 14, dither: 0.35 }, { name: 'Chunky', rows: 220, levels: 10, dither: 0.45 }, { name: 'Smooth', rows: 0 }];
+let lookIx = clamp(store.get('look') ?? 0, 0, LOOKS.length - 1);
+const rt = new THREE.WebGLRenderTarget(4, 4, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+rt.depthTexture = new THREE.DepthTexture(4, 4); rt.depthTexture.type = THREE.UnsignedIntType;
+const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+const post = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+  depthTest: false, depthWrite: false,
+  uniforms: { tColor: { value: rt.texture }, tDepth: { value: rt.depthTexture }, res: { value: new THREE.Vector2(4, 4) }, levels: { value: 14 }, dither: { value: 0.35 }, logFar: { value: Math.log2(1600 + 1) }, outline: { value: 1 } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+  fragmentShader: `
+    uniform sampler2D tColor; uniform sampler2D tDepth; uniform vec2 res; uniform float levels; uniform float dither; uniform float logFar; uniform float outline;
+    varying vec2 vUv;
+    float lin(vec2 uv){ return exp2(texture2D(tDepth, uv).r * logFar) - 1.0; }
+    float b2(vec2 a){ a = floor(a); return fract(dot(a, vec2(0.5, a.y * 0.75))); }
+    float bayer4(vec2 a){ return b2(0.5 * a) * 0.25 + b2(a); }
+    void main(){
+      vec2 px = 1.0 / res;
+      vec3 c = texture2D(tColor, vUv).rgb;
+      float d = lin(vUv);
+      float dn = max(max(lin(vUv + vec2(px.x, 0.0)), lin(vUv - vec2(px.x, 0.0))), max(lin(vUv + vec2(0.0, px.y)), lin(vUv - vec2(0.0, px.y))));
+      float edge = outline * step(0.12, (dn - d) / max(d, 1.0)) * (1.0 - smoothstep(120.0, 260.0, d));
+      float l = dot(c, vec3(0.299, 0.587, 0.114));
+      c = mix(vec3(l), c, 1.22);
+      c = pow(c, vec3(0.96));
+      float b = bayer4(gl_FragCoord.xy) - 0.5;
+      c = clamp(floor(c * levels + 0.5 + b * dither) / levels, 0.0, 1.0);
+      c = mix(c, c * vec3(0.3, 0.28, 0.34), edge * 0.75);
+      gl_FragColor = vec4(c, 1.0);
+    }`,
+}));
+const postScene = new THREE.Scene(); postScene.add(post);
 function resize() {
-  const w = container.clientWidth || innerWidth, h = container.clientHeight || innerHeight;
-  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+  const w = container.clientWidth || innerWidth, h = container.clientHeight || innerHeight, L = LOOKS[lookIx];
+  if (L.rows) {
+    const pr = Math.min(1, L.rows / h);
+    renderer.setPixelRatio(pr); renderer.setSize(w, h, false);
+    const bw = Math.max(1, Math.round(w * pr)), bh = Math.max(1, Math.round(h * pr));
+    rt.setSize(bw, bh); const U = post.material.uniforms; U.res.value.set(bw, bh); U.levels.value = L.levels; U.dither.value = L.dither;
+  } else { renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); renderer.setSize(w, h, false); }
+  renderer.domElement.style.imageRendering = L.rows ? 'pixelated' : 'auto';
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+  const btn = $('lookBtn'); if (btn) btn.textContent = 'Look: ' + L.name;
 }
+$('lookBtn').addEventListener('click', () => { lookIx = (lookIx + 1) % LOOKS.length; store.set('look', lookIx); resize(); });
 addEventListener('resize', resize); resize();
 
 let world = null;
@@ -1005,9 +1050,9 @@ function build(D) {
     const tx = x + dz * off * s, tz = z - dx * off * s;
     if (rnd() < 0.6 && !W.insideBuilding(tx, tz)) T.push([tx, tz]);
   });
-  const trunkG = new THREE.CylinderGeometry(0.16, 0.22, 2.6, 6); trunkG.translate(0, 1.3, 0);
+  const trunkG = new THREE.BoxGeometry(0.34, 2.6, 0.34); trunkG.translate(0, 1.3, 0);
   // clustered crowns (three overlapping lobes) read more like London planes than a single ball
-  const lobes = [[0, 4.4, 0, 2.2], [1.3, 4.0, 0.6, 1.6], [-1.1, 4.9, -0.7, 1.7], [0.3, 5.6, 0.9, 1.3]].map(([x, y, z, r]) => { const g = new THREE.IcosahedronGeometry(r, 1); g.translate(x, y, z); return g.toNonIndexed ? (g.index ? g.toNonIndexed() : g) : g; });
+  const lobes = [[0, 4.4, 0, 2.2], [1.3, 4.0, 0.6, 1.6], [-1.1, 4.9, -0.7, 1.7], [0.3, 5.6, 0.9, 1.3]].map(([x, y, z, r]) => { const g = new THREE.BoxGeometry(r * 1.75, r * 1.45, r * 1.75); g.rotateY(x * 0.7); g.translate(x, y, z); return g.toNonIndexed ? (g.index ? g.toNonIndexed() : g) : g; });
   const crownG = new THREE.BufferGeometry();
   for (const att of ['position', 'normal']) { const arrs = lobes.map((g) => g.attributes[att].array); const out = new Float32Array(arrs.reduce((n, x) => n + x.length, 0)); let o = 0; for (const x of arrs) { out.set(x, o); o += x.length; } crownG.setAttribute(att, new THREE.BufferAttribute(out, 3)); }
   const trunks = new THREE.InstancedMesh(trunkG, lam(0x6b4f3a), T.length);
@@ -1073,7 +1118,7 @@ function makeBus() {
   for (const y of [1.95, 3.45]) { const w = new THREE.Mesh(new THREE.BoxGeometry(2.54, 0.85, 9.2), glass); w.position.set(0, y, 0.2); g.add(w); }
   const roof = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.12, 10), cream); roof.position.y = 4.33; g.add(roof);
   const front = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.6, 0.05), glass); front.position.set(0, 2.6, 5.12); g.add(front);
-  const wg = new THREE.CylinderGeometry(0.5, 0.5, 0.3, 12); wg.rotateZ(Math.PI / 2);
+  const wg = new THREE.CylinderGeometry(0.5, 0.5, 0.3, 6); wg.rotateZ(Math.PI / 2);
   for (const [x, z] of [[-1.15, 3.4], [1.15, 3.4], [-1.15, -3.2], [1.15, -3.2]]) { const w = new THREE.Mesh(wg, black); w.position.set(x, 0.5, z); g.add(w); }
   g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   return g;
@@ -1269,8 +1314,8 @@ function frame(now) {
   if (keys.has('e')) cam.yaw -= dt * 1.8;
   let m = Math.hypot(ix, iy); if (m > 1) { ix /= m; iy /= m; m = 1; }
   if (!started) { ix = iy = m = 0; }
-  const run = keys.has('shift') || (stick.id !== null && m > 0.92);
-  const target = m < 0.08 ? 0 : (run ? 7.2 : 1.4 + 2.2 * m);
+  const run = keys.has('shift') || (stick.id !== null && m > 0.85);
+  const target = m < 0.08 ? 0 : (run ? 13 : 2.5 + 4.5 * m);
   player.speed = lerp(player.speed, target, 1 - Math.exp(-dt * 8));
   if (m >= 0.08) {
     const fx = -Math.sin(cam.yaw), fz = -Math.cos(cam.yaw), rx = Math.cos(cam.yaw), rz = -Math.sin(cam.yaw);
@@ -1368,7 +1413,10 @@ function frame(now) {
     if (toastT && now > toastT) { $('toast').classList.remove('show'); toastT = 0; }
     if (now > saveT) { saveT = now + 3000; store.set('pos', [player.x, player.z, player.face, cam.yaw]); }
   }
-  renderer.render(scene, camera);
+  if (LOOKS[lookIx].rows) {
+    renderer.setRenderTarget(rt); renderer.render(scene, camera);
+    renderer.setRenderTarget(null); renderer.render(postScene, postCam);
+  } else renderer.render(scene, camera);
 }
 const escapeHtml = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -1406,7 +1454,7 @@ async function start(saved) {
   buildPlaces();
   player.mesh = makeChar({ top: 0x4a1424, legs: 0x2a3550, skin: 0xe3b48f, hair: 0x2a1a10, shoe: 0xf3e4b9 });
   // cream hood trim — the Camberwell Beauty's border
-  const trim = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.05, 6, 16), lam(0xf3e4b9)); trim.rotation.x = Math.PI / 2; trim.position.y = 0.92; player.mesh.userData.hips.add(trim);
+  const trim = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.1, 0.38), lam(0xf3e4b9)); trim.position.y = 0.77; player.mesh.userData.hips.add(trim);
   scene.add(player.mesh);
   const pos = saved.pos || store.get('pos');
   const [gx, gz] = toXZ(51.47425, -0.09238);

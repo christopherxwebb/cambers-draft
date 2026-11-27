@@ -5,9 +5,10 @@ cartoon character. Streets, buildings, parks, trees, bus routes and shop/pub
 names all come from OpenStreetMap.
 
 - **Walk:** drag on the left half of the screen (phone) or use WASD/arrow keys.
-  Push the stick all the way, or hold Shift, to run.
+  Push the stick all the way, or hold Shift, to run (about 13 m/s).
 - **Look:** drag on the right half (or drag with the mouse). Pinch or scroll to zoom.
 - **Goal:** find the 12 Camberwell Beauty butterflies (maroon dots on the minimap).
+- **Look:** switch between Pixel (default), Chunky and Smooth rendering.
 - **Places:** jump to landmarks such as Camberwell Green, Camberwell Grove or
   Denmark Hill station.
 
