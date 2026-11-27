@@ -306,8 +306,8 @@ const SKY = new THREE.Color(0xb7cbdc);
 scene.background = SKY;
 scene.fog = new THREE.Fog(SKY, 140, 620);
 const camera = new THREE.PerspectiveCamera(55, 1, 0.4, 1600);
-scene.add(new THREE.HemisphereLight(0xe4eef8, 0x7d7a66, 0.72));
-const sun = new THREE.DirectionalLight(0xfff1dc, 0.78);
+scene.add(new THREE.HemisphereLight(0xdfe8f2, 0x6f6c5a, 0.62));
+const sun = new THREE.DirectionalLight(0xffeed6, 0.72);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 400 });
@@ -334,7 +334,7 @@ function build(D) {
   const grow = (x, z) => { const b = W.bounds; b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], z); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], z); };
 
   // ground
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), new THREE.MeshLambertMaterial({ color: 0x9aa77d }));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), new THREE.MeshLambertMaterial({ color: 0x86956a }));
   ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
 
   const flatB = new Buf(false);
@@ -403,7 +403,7 @@ function build(D) {
       const a = P[i], b = P[(i + 1) % P.length];
       const len = wallQuad(wallB, a, b, 0, h, col, sign, u); u += len;
       W.wallGrid.addBox(Math.min(a[0], b[0]) - 1, Math.min(a[1], b[1]) - 1, Math.max(a[0], b[0]) + 1, Math.max(a[1], b[1]) + 1, [a[0], a[1], b[0], b[1]]);
-      minx = Math.min(minx, a[0]); minz = Math.min(minz, a[1]); maxx = Math.max(maxx, a[0]); maxz = Math.max(maxz, a[1]);
+      minx = Math.min(minx, a[0]); minz = Math.min(minz, a[1]); maxx = Math.max(maxx, a[0]); maxz = Math.max(maxz, a[1]); grow(a[0], a[1]);
     }
     const roofCol = (Math.abs(area) > 900 ? ROOF[1] : ROOF[st === 1 ? 2 : 0]).clone().multiplyScalar(0.92 + rnd() * 0.16);
     polyFill(roofB, P, h, roofCol);

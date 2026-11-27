@@ -2,3 +2,7 @@ node_modules/
 raw/tmp.json
 raw/part-*
 raw/st.txt
+raw/rt-*
+raw/ar-*
+raw/*.ok
+raw/tmp.json
