@@ -1,2 +1,4 @@
 node_modules/
 raw/tmp.json
+raw/part-*
+raw/st.txt
