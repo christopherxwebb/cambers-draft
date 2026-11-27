@@ -72,7 +72,7 @@ for (const el of raw.elements) {
         else h = 7 + rnd() * 5;
       }
       const name = t.name || (t.amenity && t['addr:housename']) || '';
-      buildings.push([Math.round(h * 10) / 10, nm(name), styleOf(t), flat(g.slice(0, -1))]);
+      buildings.push([Math.round(h * 10) / 10, nm(name), styleOf(t), flat(g.slice(0, -1)), nm(t.building === 'yes' ? '' : t.building), nm(t['roof:shape'] || '')]);
       continue;
     }
     if (t.highway && ROAD[t.highway]) {
