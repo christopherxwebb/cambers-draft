@@ -1,0 +1,11 @@
+{
+  "name": "Cambers",
+  "short_name": "Cambers",
+  "description": "Wander the streets of Camberwell, London SE5, built from OpenStreetMap.",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#4a1424",
+  "theme_color": "#4a1424",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}
