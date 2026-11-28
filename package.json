@@ -18,6 +18,7 @@
   },
   "homepage": "https://github.com/christopherxwebb/cambers-draft#readme",
   "devDependencies": {
+    "cannon": "^0.6.2",
     "three": "^0.149.0"
   }
 }

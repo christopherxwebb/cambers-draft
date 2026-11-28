@@ -38,17 +38,22 @@ body { margin: 0; background: #9fb6c9; color: var(--cream); font-family: var(--p
 .chip { background: var(--glass); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); color: var(--cream); border-radius: 999px; padding: 6px 12px; font-family: var(--display); font-weight: 600; font-size: 14px; display: flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
 button.chip { pointer-events: auto; border: 0; cursor: pointer; }
 button.chip:focus-visible, .sheet button:focus-visible, #start:focus-visible { outline: 3px solid var(--spot); outline-offset: 2px; }
-.parcel { width: 14px; height: 12px; display: inline-block; background: linear-gradient(90deg, transparent 42%, var(--cream) 42% 58%, transparent 58%), #b37a45; border-radius: 2px; }
-.streak { color: #ffb000; }
-#job { top: calc(env(safe-area-inset-top, 0px) + 74px); left: max(12px, env(safe-area-inset-left, 0px)); display: flex; align-items: center; gap: 10px; background: var(--maroon); color: var(--cream); border: 2px solid var(--cream); border-radius: 10px; padding: 8px 12px 8px 8px; max-width: min(64vw, 360px); font-family: var(--display); box-shadow: 0 6px 18px rgba(0,0,0,.3); }
-#job .arrow { flex: none; width: 34px; height: 34px; border-radius: 50%; background: #ffb000; position: relative; }
-#job .arrow::after { content: ""; position: absolute; left: 50%; top: 5px; margin-left: -8px; border: 8px solid transparent; border-bottom: 18px solid var(--ink); border-top: 0; }
-#job .jobtext { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
-#job small { font-size: 10px; letter-spacing: .12em; opacity: .8; }
-#job b { font-weight: 700; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#job span { font-size: 12px; opacity: .85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#job .time { flex: none; font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 3ch; text-align: right; }
-#job .time.late { color: #ff8a7a; }
+#vitals { top: calc(env(safe-area-inset-top, 0px) + 74px); left: max(12px, env(safe-area-inset-left, 0px)); width: min(58vw, 260px); background: var(--glass); border-radius: 10px; padding: 8px 10px; font-family: var(--display); color: var(--cream); display: flex; flex-direction: column; gap: 6px; }
+.hpbar { height: 12px; background: rgba(0,0,0,.45); border: 2px solid var(--cream); border-radius: 3px; overflow: hidden; }
+#hpFill { height: 100%; width: 100%; background: #6fd04f; transition: width .15s; }
+#hpFill.low { background: #e5483a; }
+#waveText { font-size: 14px; font-weight: 700; }
+#fireBtn { position: fixed; z-index: 7; right: max(18px, env(safe-area-inset-right, 0px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 40px); width: 92px; height: 92px; border-radius: 50%; border: 3px solid var(--cream); background: rgba(211,39,27,.85); color: #fff; font: 700 18px var(--display); touch-action: none; box-shadow: 0 6px 18px rgba(0,0,0,.35); }
+#fireBtn:active { transform: scale(.94); }
+#hurt { inset: 0; }
+#hurt.on { animation: hurtflash .45s ease-out; }
+@keyframes hurtflash { from { box-shadow: inset 0 0 120px 40px rgba(220,20,20,.65); } to { box-shadow: inset 0 0 120px 30px rgba(220,20,20,0); } }
+#dead { position: fixed; inset: 0; z-index: 25; display: grid; place-items: center; background: rgba(20,8,14,.7); padding: 24px max(16px, env(safe-area-inset-right, 0px)) 24px max(16px, env(safe-area-inset-left, 0px)); }
+#dead .card { max-width: 360px; text-align: center; color: var(--cream); font-family: var(--display); display: flex; flex-direction: column; gap: 12px; align-items: center; }
+#dead h2 { margin: 0; font-size: 44px; }
+#dead p { margin: 0; font-size: 15px; line-height: 1.4; }
+#retry { border: 0; border-radius: 999px; background: var(--cream); color: var(--maroon); font: 700 17px var(--display); padding: 12px 24px; cursor: pointer; }
+#retry:focus-visible, #fireBtn:focus-visible { outline: 3px solid var(--spot); outline-offset: 2px; }
 .wing { width: 18px; height: 12px; display: inline-block; background: radial-gradient(circle at 30% 50%, var(--maroon) 52%, var(--cream) 56%) left/50% 100% no-repeat, radial-gradient(circle at 70% 50%, var(--maroon) 52%, var(--cream) 56%) right/50% 100% no-repeat; }
 
 #near { bottom: calc(env(safe-area-inset-bottom, 0px) + 22px); left: 50%; transform: translateX(-50%); max-width: 70vw; text-align: center; font-family: var(--display); font-weight: 600; font-size: 14px; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.7); transition: opacity .3s; }
@@ -86,14 +91,19 @@ button.chip:focus-visible, .sheet button:focus-visible, #start:focus-visible { o
 <div id="sign" class="hud off" aria-live="polite"><div class="road" id="road">Camberwell</div><div class="pc">London <b>SE5</b></div></div>
 <div id="right" class="hud">
   <canvas id="mini" width="236" height="236" aria-label="Minimap"></canvas>
-  <div class="chip" id="wallet"><span class="parcel" aria-hidden="true"></span><span id="money">£0.00</span><span id="streak" class="streak"></span></div>
+  <div class="chip" id="killChip">Aliens down <span id="kills">0</span></div>
+  <button class="chip" id="weaponBtn" type="button"><span id="weaponName">Blaster</span> ⇄</button>
   <button class="chip" id="placesBtn" type="button">Places</button>
   <button class="chip" id="lookBtn" type="button">Look: Pixel</button>
 </div>
-<div id="job" class="hud" hidden>
-  <div id="jobArrow" class="arrow" aria-hidden="true"></div>
-  <div class="jobtext"><small id="jobKind">COLLECT PARCELS</small><b id="jobName">Camberwell Delivery Office</b><span id="jobMeta"></span></div>
-  <div id="jobTime" class="time"></div>
+<div id="vitals" class="hud" hidden>
+  <div class="hpbar" role="meter" aria-label="Health"><div id="hpFill"></div></div>
+  <div id="waveText">First saucer soon</div>
+</div>
+<button id="fireBtn" type="button" aria-label="Attack">FIRE</button>
+<div id="hurt" class="hud"></div>
+<div id="dead" hidden>
+  <div class="card"><h2>Overrun</h2><p id="deadText"></p><button id="retry" type="button">Defend SE5 again</button></div>
 </div>
 <div id="near" class="hud"></div>
 <div id="toast" class="hud"></div>
@@ -111,14 +121,15 @@ button.chip:focus-visible, .sheet button:focus-visible, #start:focus-visible { o
   <div class="card">
     <div class="eyebrow">LONDON SE5</div>
     <h1>Cambers</h1>
-    <p>You’re the new courier in SE5. Collect parcels at Camberwell Delivery Office and drop them at real shops, pubs and homes, built from OpenStreetMap. Be quick for tips, and mind the buses.</p>
+    <p>Saucers are coming down over SE5. Grab a sword, a blaster and a shotgun, and hold the real streets of Camberwell, built from OpenStreetMap, wave after wave.</p>
     <button id="start" type="button" disabled>Loading map…</button>
     <div id="status"></div>
-    <div class="keys">Phone: drag left side to walk, right side to look, pinch to zoom.<br>Keyboard: WASD or arrows, Shift to run, drag to look, scroll to zoom.</div>
+    <div class="keys">Phone: drag left side to move, right side to look, FIRE to attack, tap the weapon to switch.<br>Keyboard: WASD, Shift to run, Space or click to attack, F or 1–3 to switch weapon.</div>
   </div>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/cannon@0.6.2/build/cannon.min.js"></script>
 <script>
 (() => {
 'use strict';
@@ -503,7 +514,8 @@ function tri3(buf, A, B, Cc, n, col, uv) {
 // porticos up steep steps with black railings, white-painted basements behind low white walls.
 const ITALIANATE_STREETS = new Set(['Brunswick Park', 'Benhill Road', 'Brunswick Villas', 'Vestry Road', 'Grove Park', 'Lyndhurst Way', 'Lyndhurst Grove', 'Bushey Hill Road', 'Talfourd Road', 'Kemerton Road', 'Ivanhoe Road']);
 // The green-door house photographed on Brunswick Park (east end of the north terrace).
-const PHOTO_HOUSES = [{ x: 532, z: -95, tex: 'tex/brunswick-21.jpg', h: 11.6 }];
+// The terrace on Brunswick Park facing the park (Nos. 21-22 at the Benhill Road end), clad in photo variants.
+const PHOTO_TERRACE = { road: 'Brunswick Park', box: [395, -102, 545, -75], tex: ['tex/bp-0.jpg', 'tex/bp-1.jpg', 'tex/bp-2.jpg', 'tex/bp-3.jpg', 'tex/bp-4.jpg'], h: 10.8 };
 
 function makeHouseKit(K) {
   const T = (draw) => { const [c, g] = canvas(512, 256); draw(g); return toTex(c); };
@@ -684,8 +696,11 @@ function buildBuildings(W, D, N, grow) {
       if (ITALIANATE_STREETS.has(street) || hs < 0.22) { b.type = 'italianate'; b.upper = 'stock'; b.parapet = false; }
       else if (b.type === 'victorian' && hs > 0.84 && b.area < 260) { b.type = 'gothic'; b.upper = hs > 0.92 ? 'red' : 'stock2'; b.door = b.upper === 'red' ? 'door_red' : 'door_stock'; }
     }
-    for (const ph of PHOTO_HOUSES) {
-      if (ph.x >= b.bbox[0] - 1 && ph.x <= b.bbox[2] + 1 && ph.z >= b.bbox[1] - 1 && ph.z <= b.bbox[3] + 1 && b.front) { b.type = 'italianate'; b.upper = 'stock'; b.parapet = false; b.photo = ph.tex; b.h = ph.h; }
+    const PT = PHOTO_TERRACE;
+    if (b.front && b.front.road === PT.road && b.cx > PT.box[0] && b.cx < PT.box[2] && b.cz > PT.box[1] && b.cz < PT.box[3]) {
+      b.type = 'italianate'; b.upper = 'stock'; b.parapet = false; b.h = PT.h;
+      // the photographed house (green door) sits at the Benhill Road end; neighbours get altered copies
+      b.photo = b.cx < PT.box[0] + 14 ? PT.tex[0] : PT.tex[1 + Math.floor(hashStr(b.cx + ':' + b.cz) * (PT.tex.length - 1))];
     }
   }
 
@@ -752,7 +767,7 @@ function buildBuildings(W, D, N, grow) {
       const e = b.edges[i], { a, b: c, len, nx, nz } = e;
       const nb = len < 2.2 ? len / BAY : Math.max(1, Math.round(len / BAY));
       if (isShed) { vquad(B(b.upper), a, c, 0, hh, nx, nz, col, 0, len / 7.2, 0, hh / 3.1); continue; }
-      if (b.photo && e === b.front) { vquad(photoB(b.photo), a, c, 0, hh, nx, nz, WHITE, 0, Math.max(1, Math.round(len / 8.5)), 0, 1); continue; }
+      if (b.photo && e === b.front) { vquad(photoB(b.photo), a, c, 0, hh, nx, nz, WHITE, 0, Math.max(1, Math.round(len / 7.5)), 0, 1); continue; }
       if (b.type === 'italianate') { italianateEdge(b, e, col); continue; }
       let gKey = b.upper, gu = nb / 2;
       const shopFront = e.shopEdge || (b.type === 'shop' && e.facing && e.gap < 10 && SHOP_STREETS.has(e.road));
@@ -1351,6 +1366,20 @@ function addMover(mesh, P, speed, offset, kind, extra = {}) {
 }
 // ---------- input ----------
 const keys = new Set();
+let fireHeld = false, mouseFire = false, mouseDown = null;
+addEventListener('keydown', (e) => {
+  const k = e.key.toLowerCase();
+  if (k === 'f') setWeapon(combat.weapon + 1);
+  if (k === '1' || k === '2' || k === '3') setWeapon(+k - 1);
+  if (k === ' ') e.preventDefault();
+});
+{
+  const fb = $('fireBtn');
+  fb.addEventListener('pointerdown', (e) => { e.preventDefault(); try { fb.setPointerCapture(e.pointerId); } catch {} fireHeld = true; attack(); });
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) fb.addEventListener(ev, () => { fireHeld = false; });
+  $('weaponBtn').addEventListener('click', () => setWeapon(combat.weapon + 1));
+  $('retry').addEventListener('click', () => resetCombat());
+}
 addEventListener('keydown', (e) => { if (e.target.closest && e.target.closest('button') && (e.key === ' ' || e.key === 'Enter')) return; keys.add(e.key.toLowerCase()); });
 addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
 addEventListener('blur', () => keys.clear());
@@ -1360,6 +1389,7 @@ let pinch0 = 0, dist0 = 9;
 const el = renderer.domElement;
 el.addEventListener('pointerdown', (e) => {
   el.setPointerCapture(e.pointerId);
+  if (e.pointerType === 'mouse' && e.button === 0) mouseDown = { x: e.clientX, y: e.clientY, t: performance.now() };
   if (e.pointerType !== 'mouse' && stick.id === null && e.clientX < innerWidth * 0.45 && looks.size === 0) {
     Object.assign(stick, { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0 });
     const s = $('stick'); s.hidden = false; s.style.left = e.clientX + 'px'; s.style.top = e.clientY + 'px'; $('knob').style.transform = '';
@@ -1386,6 +1416,7 @@ el.addEventListener('pointermove', (e) => {
   l.x = e.clientX; l.y = e.clientY;
 });
 const endPtr = (e) => {
+  if (e.pointerType === 'mouse' && mouseDown) { if (Math.hypot(e.clientX - mouseDown.x, e.clientY - mouseDown.y) < 6 && performance.now() - mouseDown.t < 300) attack(); mouseDown = null; }
   if (e.pointerId === stick.id) { stick.id = null; stick.x = stick.y = 0; $('stick').hidden = true; }
   looks.delete(e.pointerId); if (looks.size < 2) pinch0 = 0;
 };
@@ -1441,12 +1472,9 @@ function drawMini() {
   g.translate(S / 2, S / 2); g.scale(view, view);
   const mx = (player.x - miniOff[0]) * miniScale, mz = (player.z - miniOff[1]) * miniScale;
   g.drawImage(miniBase, -mx, -mz);
-  const tgt = game.phase === 'depot' ? game.depot : game.job;
-  if (tgt) {
-    const R = 54, tx = (tgt.x - player.x) * miniScale, tz = (tgt.z - player.z) * miniScale, d = Math.hypot(tx, tz), k = d > R ? R / d : 1;
-    g.fillStyle = game.phase === 'depot' ? '#3fa0ff' : '#ffb000'; g.strokeStyle = '#16161a'; g.lineWidth = 1.2;
-    g.fillRect(tx * k - 4, tz * k - 4, 8, 8); g.strokeRect(tx * k - 4, tz * k - 4, 8, 8);
-  }
+  g.fillStyle = '#e5483a'; g.strokeStyle = '#16161a'; g.lineWidth = 1;
+  for (const al of combat.aliens) { const R = 54, tx = (al.x - player.x) * miniScale, tz = (al.z - player.z) * miniScale, d = Math.hypot(tx, tz), k = d > R ? R / d : 1; g.fillRect(tx * k - 3, tz * k - 3, 6, 6); }
+  if (ufo && ufo.visible) { const R = 54, tx = (ufo.position.x - player.x) * miniScale, tz = (ufo.position.z - player.z) * miniScale, d = Math.hypot(tx, tz), k = d > R ? R / d : 1; g.fillStyle = '#9dff7a'; g.beginPath(); g.arc(tx * k, tz * k, 6, 0, 7); g.fill(); g.stroke(); }
   g.rotate(-player.face + Math.PI);
   g.fillStyle = '#d3271b'; g.strokeStyle = '#fff'; g.lineWidth = 1.2;
   g.beginPath(); g.moveTo(0, -7); g.lineTo(5, 5); g.lineTo(0, 2.5); g.lineTo(-5, 5); g.closePath(); g.fill(); g.stroke();
@@ -1478,7 +1506,7 @@ function buildPlaces() {
     if (!world || x < world.bounds[0] - 20 || x > world.bounds[2] + 20 || z < world.bounds[1] - 20 || z > world.bounds[3] + 20) continue;
     const li = document.createElement('li'); const b = document.createElement('button'); b.type = 'button';
     b.innerHTML = `${name}<small>${sub}</small>`;
-    b.addEventListener('click', () => { teleport(x, z); $('places').hidden = true; const cut = game.phase === 'deliver' && game.streak > 0; if (cut) { game.streak = 0; updateMoney(); } toast(`<b>${name}</b>${sub}${cut ? ' · shortcut taken, streak reset' : ''}`); });
+    b.addEventListener('click', () => { teleport(x, z); $('places').hidden = true; toast(`<b>${name}</b>${sub}`); });
     li.appendChild(b); ul.appendChild(li);
   }
 }
@@ -1622,7 +1650,7 @@ function toLocal(o, heading, x, z) {
 function resolveContacts(dt) {
   for (const mv of movers) {
     const o = mv.mesh.position;
-    if (mv.kind === 'ped') {
+    if (mv.kind === 'ped' || mv.kind === 'dog') {
       const dx = player.x - o.x, dz = player.z - o.z, d = Math.hypot(dx, dz), r = RADIUS + 0.34;
       if (d < r && d > 1e-4) { player.x = o.x + (dx / d) * r; player.z = o.z + (dz / d) * r; }
       continue;
@@ -1644,7 +1672,8 @@ function knockDown(mv) {
   const fx = Math.sin(mv.heading), fz = Math.cos(mv.heading), [lx] = toLocal(mv.mesh.position, mv.heading, player.x, player.z);
   const side = Math.sign(lx || 1);
   player.vx = fx * mv.cur * 0.5 + fz * side * 4; player.vz = fz * mv.cur * 0.5 - fx * side * 4;
-  game.onHit(mv);
+  hurt(mv.kind === 'bus' ? 35 : 25);
+  toast(`<b>Hit by ${mv.kind === 'bus' ? 'the ' + mv.num + ' bus' : 'a car'}!</b>Look both ways, even in an invasion.`, 2400);
 }
 function updateVehicleSpeed(mv, dt) {
   let target = mv.speed;
@@ -1652,133 +1681,370 @@ function updateVehicleSpeed(mv, dt) {
   const [pl, pa] = toLocal(o, mv.heading, player.x, player.z);
   if (pa > 0 && pa < mv.half[1] + 8 && Math.abs(pl) < mv.half[0] + 1.1) target = 0; // brake for the player
   for (const o2 of movers) {
-    if (o2 === mv || o2.kind === 'ped') continue;
+    if (o2 === mv || o2.kind === 'ped' || o2.kind === 'dog') continue;
     const [l, a] = toLocal(o, mv.heading, o2.mesh.position.x, o2.mesh.position.z);
     if (a > 0 && a < mv.half[1] + o2.half[1] + 3.5 && Math.abs(l) < 1.5) { target = 0; break; }
   }
   mv.cur = lerp(mv.cur, target, 1 - Math.exp(-dt * (target < mv.cur ? 5 : 0.9)));
 }
 
-// ---------- the delivery game ----------
-const SHIFT_SIZE = 5;
-const game = {
-  money: +(store.get('money') || 0), best: +(store.get('best') || 0), total: +(store.get('delivered') || 0),
-  phase: 'depot', bag: 0, done: 0, shiftEarn: 0, streak: 0, job: null, clock: 0,
+// ---------- invasion: aliens, weapons and rigid-body physics ----------
+// Physics (cannon.js) drives everything that should tumble: defeated aliens and loose props.
+const PHYS = new CANNON.World();
+PHYS.gravity.set(0, -9.82, 0);
+PHYS.broadphase = new CANNON.NaiveBroadphase();
+PHYS.solver.iterations = 6;
+PHYS.allowSleep = true;
+{
+  const ground = new CANNON.Body({ mass: 0, shape: new CANNON.Plane() });
+  ground.quaternion.setFromAxisAngle(new CANNON.Vec3(1, 0, 0), -Math.PI / 2);
+  PHYS.addBody(ground);
+}
+const physObjs = []; // { body, mesh, offset, life, fade }
+function addPhysObj(mesh, half, pos, vel, spin, mass, life, offsetY = 0) {
+  const body = new CANNON.Body({ mass, shape: new CANNON.Box(new CANNON.Vec3(...half)), linearDamping: 0.05, angularDamping: 0.2 });
+  body.position.set(...pos); body.velocity.set(...vel); body.angularVelocity.set(...spin);
+  body.sleepSpeedLimit = 0.3; body.sleepTimeLimit = 1;
+  PHYS.addBody(body);
+  physObjs.push({ body, mesh, offsetY, life, age: 0 });
+  if (physObjs.length > 40) removePhys(physObjs[0]);
+}
+function removePhys(o) { PHYS.removeBody(o.body); scene.remove(o.mesh); physObjs.splice(physObjs.indexOf(o), 1); }
+const _q = new THREE.Quaternion(), _v = new THREE.Vector3();
+function stepPhysics(dt) {
+  PHYS.step(1 / 60, dt, 3);
+  for (let i = physObjs.length - 1; i >= 0; i--) {
+    const o = physObjs[i]; o.age += dt;
+    _q.set(o.body.quaternion.x, o.body.quaternion.y, o.body.quaternion.z, o.body.quaternion.w);
+    _v.set(0, -o.offsetY, 0).applyQuaternion(_q);
+    o.mesh.position.set(o.body.position.x + _v.x, o.body.position.y + _v.y, o.body.position.z + _v.z);
+    o.mesh.quaternion.copy(_q);
+    if (o.life && o.age > o.life) { o.mesh.position.y -= (o.age - o.life) * 0.6; if (o.age > o.life + 2.5) removePhys(o); }
+  }
+}
+
+const WEAPONS = [
+  { name: 'Sword', melee: true, dmg: 2, range: 2.6, arc: 1.1, rate: 0.42, knock: 8 },
+  { name: 'Blaster', dmg: 1, speed: 75, rate: 0.16, knock: 3.5, spread: 0.02, pellets: 1, col: 0x7ff3ff },
+  { name: 'Shotgun', dmg: 1, speed: 60, rate: 0.75, knock: 5, spread: 0.12, pellets: 6, col: 0xffd36b },
+];
+const combat = {
+  hp: 100, maxHp: 100, wave: 0, kills: 0, best: +(store.get('bestWave') || 0), weapon: 1,
+  cd: 0, swing: 0, calm: 5, state: 'calm', aliens: [], shots: [], spawnLeft: 0, spawnT: 0, hurtT: 0, held: false,
 };
-const fmtMoney = (v) => '£' + v.toFixed(2);
-function doorPoint(e, along, out = 1.4) {
-  const ex = (e.b[0] - e.a[0]) / e.len, ez = (e.b[1] - e.a[1]) / e.len, s = along ?? e.len / 2;
-  return [e.a[0] + ex * s + e.nx * out, e.a[1] + ez * s + e.nz * out];
+
+// Weapon models held in the player's right hand
+function makeWeaponModels(hand) {
+  const sword = new THREE.Group();
+  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.05, 0.03), lam(0xd9dee4)); blade.position.y = -0.62; sword.add(blade);
+  const guard = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.05, 0.08), lam(0x8a6a2a)); guard.position.y = -0.08; sword.add(guard);
+  const grip = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.18, 0.06), lam(0x3b2a1a)); grip.position.y = 0.04; sword.add(grip);
+  const blaster = new THREE.Group();
+  const b1 = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 0.42), lam(0x2c3138)); b1.position.set(0, -0.05, 0.15); blaster.add(b1);
+  const b2 = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.12), lam(0x7ff3ff)); b2.position.set(0, -0.02, 0.4); blaster.add(b2);
+  const shotgun = new THREE.Group();
+  const s1 = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.85), lam(0x4a3524)); s1.position.set(0, -0.05, 0.25); shotgun.add(s1);
+  const s2 = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.5), lam(0x2a2d31)); s2.position.set(0, 0.04, 0.45); shotgun.add(s2);
+  for (const m of [sword, blaster, shotgun]) { m.position.y = -0.55; m.traverse((o) => { if (o.isMesh) o.castShadow = true; }); hand.add(m); }
+  sword.rotation.x = -1.4; // blade points forward from the fist
+  return [sword, blaster, shotgun];
 }
-function setupGame(W) {
-  const dep = W.blds.find((b) => /delivery office/i.test(b.name)) || W.blds.find((b) => /post office/i.test(b.name));
-  if (dep) {
-    const e = dep.front || dep.edges.reduce((p, q) => (q.len > p.len ? q : p));
-    const [x, z] = doorPoint(e, undefined, 2);
-    game.depot = { x, z, name: dep.name || 'Delivery office', street: e.road };
-  } else { const [x, z] = toXZ(51.47425, -0.09238); game.depot = { x, z, name: 'Camberwell Green', street: '' }; }
-  game.shops = []; game.houses = [];
-  for (const b of W.blds) {
-    for (const e of b.edges) for (const s of e.signs) {
-      const [x, z] = doorPoint(e, s.s);
-      if (!W.insideBuilding(x, z)) game.shops.push({ name: s.name, kind: s.kind, street: e.road, x, z });
+function setWeapon(i) {
+  combat.weapon = (i + WEAPONS.length) % WEAPONS.length;
+  player.weapons.forEach((m, k) => { m.visible = k === combat.weapon; });
+  $('weaponName').textContent = WEAPONS[combat.weapon].name;
+}
+
+// Aliens: green, big-headed, beamed down from a saucer
+function makeAlien() {
+  const a = makeChar({ top: 0x5fbf45, legs: 0x3f8a2f, skin: 0x8fe36a, hair: 0x8fe36a, shoe: 0x2a4f22 });
+  const u = a.userData;
+  u.head.scale.set(1.45, 1.3, 1.3);
+  u.head.children.forEach((m) => { if (m.geometry === charGeo.eye) { m.scale.set(1.8, 1.9, 1); m.position.y = 0.0; } });
+  const ant = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.3, 0.04), lam(0x3f8a2f)); ant.position.y = 0.38; u.head.add(ant);
+  const tip = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), new THREE.MeshBasicMaterial({ color: 0xff4fd8 })); tip.position.y = 0.56; u.head.add(tip);
+  return a;
+}
+function makeUfo() {
+  const g = new THREE.Group();
+  const hull = new THREE.Mesh(new THREE.CylinderGeometry(6, 8.5, 1.6, 12), lam(0x8b9099)); g.add(hull);
+  const rim = new THREE.Mesh(new THREE.CylinderGeometry(8.6, 8.6, 0.5, 12), lam(0x4b4f57)); rim.position.y = -0.3; g.add(rim);
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(3.6, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x6ff0c8, transparent: true, opacity: 0.8 })); dome.position.y = 0.8; g.add(dome);
+  for (let i = 0; i < 12; i++) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.35, 0.6), new THREE.MeshBasicMaterial({ color: i % 2 ? 0xff4fd8 : 0x7ff3ff })); l.position.set(Math.cos(i / 12 * 6.283) * 8.2, -0.35, Math.sin(i / 12 * 6.283) * 8.2); g.add(l); }
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 4.5, 1, 14, 1, true), new THREE.MeshBasicMaterial({ color: 0x9dff7a, transparent: true, opacity: 0.25, depthWrite: false, side: THREE.DoubleSide }));
+  beam.geometry.translate(0, -0.5, 0); g.add(beam); g.userData.beam = beam;
+  g.traverse((o) => { if (o.isMesh && o !== beam) o.castShadow = true; });
+  g.visible = false; scene.add(g);
+  return g;
+}
+let ufo = null;
+function pickLanding() {
+  for (let i = 0; i < 40; i++) {
+    const a = rnd() * 6.283, r = 25 + rnd() * 25, x = player.x + Math.cos(a) * r, z = player.z + Math.sin(a) * r;
+    if (!world.insideBuilding(x, z) && !world.insideBuilding(x + 2, z) && !world.insideBuilding(x, z + 2)) return [x, z];
+  }
+  return [player.x + 20, player.z];
+}
+function startWave() {
+  combat.wave++; combat.state = 'wave';
+  combat.spawnLeft = 3 + combat.wave * 2; combat.spawnT = 1.5;
+  const [x, z] = pickLanding();
+  ufo.userData.target = [x, z]; ufo.position.set(x + 80, 70, z - 60); ufo.visible = true; ufo.userData.leaving = false;
+  toast(`<b>Wave ${combat.wave}</b>A saucer is coming down over ${escapeHtml(streetAt(world, x, z) || 'Camberwell')}.`, 3000);
+}
+function spawnAlien() {
+  const [x, z] = ufo.userData.target, a = rnd() * 6.283, r = rnd() * 1.8;
+  const mesh = makeAlien(); scene.add(mesh);
+  const speed = Math.min(6.5, 3.6 + combat.wave * 0.3);
+  combat.aliens.push({ mesh, x: x + Math.cos(a) * r, z: z + Math.sin(a) * r, y: 18, hp: 2 + Math.floor(combat.wave / 3), vx: 0, vz: 0, face: 0, atk: 0.8, stun: 0, speed });
+}
+function hitAlien(al, dmg, dirx, dirz, knock) {
+  al.hp -= dmg; al.stun = 0.25; al.vx += dirx * knock; al.vz += dirz * knock;
+  if (al.hp <= 0) killAlien(al, dirx, dirz, knock);
+}
+function killAlien(al, dirx, dirz, knock) {
+  combat.aliens.splice(combat.aliens.indexOf(al), 1);
+  combat.kills++;
+  const u = al.mesh.userData; u.legs.forEach((l) => (l.rotation.x = 0.3)); u.arms.forEach((l) => (l.rotation.x = -2.6));
+  addPhysObj(al.mesh, [0.32, 0.82, 0.22], [al.x, 0.9, al.z], [dirx * knock * 1.2, 3 + knock * 0.4, dirz * knock * 1.2], [(rnd() - 0.5) * 8, (rnd() - 0.5) * 6, (rnd() - 0.5) * 8], 55, 7, 0.9);
+}
+function nearestTarget(range, cone) {
+  let best = null, bs = 1e9;
+  const fx = Math.sin(player.face), fz = Math.cos(player.face);
+  for (const al of combat.aliens) {
+    if (al.y > 1) continue;
+    const dx = al.x - player.x, dz = al.z - player.z, d = Math.hypot(dx, dz);
+    if (d > range) continue;
+    const ang = Math.acos(clamp((dx * fx + dz * fz) / (d || 1), -1, 1));
+    if (ang > cone) continue;
+    const sc = d + ang * 6; if (sc < bs) { bs = sc; best = al; }
+  }
+  return best;
+}
+function attack() {
+  if (combat.cd > 0 || player.down > 0 || combat.state === 'dead' || !started) return;
+  const W = WEAPONS[combat.weapon];
+  combat.cd = W.rate;
+  const tgt = nearestTarget(W.melee ? 4 : 40, W.melee ? 1.4 : 0.9);
+  if (tgt) player.face = Math.atan2(tgt.x - player.x, tgt.z - player.z);
+  const fx = Math.sin(player.face), fz = Math.cos(player.face);
+  if (W.melee) {
+    combat.swing = 0.28;
+    for (const al of [...combat.aliens]) {
+      const dx = al.x - player.x, dz = al.z - player.z, d = Math.hypot(dx, dz);
+      if (al.y > 1 || d > W.range) continue;
+      if (Math.acos(clamp((dx * fx + dz * fz) / (d || 1), -1, 1)) < W.arc) hitAlien(al, W.dmg, dx / (d || 1), dz / (d || 1), W.knock);
     }
-    if ((b.type === 'victorian' || b.type === 'georgian') && b.front && b.front.road && b.front.gap < 24) {
-      const [x, z] = doorPoint(b.front);
-      if (!W.insideBuilding(x, z)) game.houses.push({ name: '', kind: 'house', street: b.front.road, x, z });
+    return;
+  }
+  combat.swing = 0.12;
+  const hand = new THREE.Vector3(); player.weapons[combat.weapon].getWorldPosition(hand);
+  let aimY = 0;
+  if (tgt) { const d = Math.hypot(tgt.x - player.x, tgt.z - player.z); aimY = (1.0 - hand.y) / Math.max(d, 1); }
+  for (let k = 0; k < W.pellets; k++) {
+    const a = player.face + (rnd() - 0.5) * W.spread * 2, dx = Math.sin(a), dz = Math.cos(a), dy = aimY + (rnd() - 0.5) * W.spread;
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.5), new THREE.MeshBasicMaterial({ color: W.col }));
+    m.position.copy(hand); m.lookAt(hand.x + dx, hand.y + dy, hand.z + dz); scene.add(m);
+    combat.shots.push({ m, x: hand.x, y: hand.y, z: hand.z, vx: dx * W.speed, vy: dy * W.speed, vz: dz * W.speed, life: 1.2, W });
+  }
+}
+function stepShots(dt) {
+  for (let i = combat.shots.length - 1; i >= 0; i--) {
+    const s = combat.shots[i];
+    s.vy -= 9.82 * 0.25 * dt; // energy bolts still drop a little
+    const nx = s.x + s.vx * dt, ny = s.y + s.vy * dt, nz = s.z + s.vz * dt;
+    let hit = false;
+    for (const al of combat.aliens) {
+      // segment vs the alien's body capsule
+      const ax = al.x, az = al.z, sx = nx - s.x, sz = nz - s.z, L = sx * sx + sz * sz;
+      const t = L ? clamp(((ax - s.x) * sx + (az - s.z) * sz) / L, 0, 1) : 0;
+      const px = s.x + sx * t, pz = s.z + sz * t, py = s.y + (ny - s.y) * t;
+      if (Math.hypot(px - ax, pz - az) < 0.55 && py > al.y && py < al.y + 1.9) {
+        const sp = Math.hypot(s.vx, s.vz) || 1; hitAlien(al, s.W.dmg, s.vx / sp, s.vz / sp, s.W.knock); hit = true; break;
+      }
+    }
+    if (!hit) {
+      const b = world.buildingAt(nx, nz);
+      if ((b && ny < b.h) || ny < 0) hit = true;
+      for (const o of physObjs) if (!hit && Math.hypot(o.body.position.x - nx, o.body.position.z - nz) < 0.6 && Math.abs(o.body.position.y - ny) < 0.9) {
+        o.body.wakeUp(); const k = s.W.knock * 6; o.body.applyImpulse(new CANNON.Vec3(s.vx / 75 * k, 2, s.vz / 75 * k), o.body.position); hit = true;
+      }
+    }
+    s.x = nx; s.y = ny; s.z = nz; s.life -= dt;
+    s.m.position.set(nx, ny, nz);
+    if (hit || s.life <= 0) { scene.remove(s.m); s.m.geometry.dispose(); combat.shots.splice(i, 1); }
+  }
+}
+function hurt(dmg, from) {
+  if (combat.state === 'dead') return;
+  combat.hp = Math.max(0, combat.hp - dmg); combat.hurtT = 4;
+  const fl = $('hurt'); fl.classList.remove('on'); void fl.offsetWidth; fl.classList.add('on');
+  if (combat.hp <= 0) {
+    combat.state = 'dead'; player.down = 1e9;
+    if (combat.wave > combat.best) { combat.best = combat.wave; store.set('bestWave', combat.best); }
+    $('deadText').textContent = `You held ${streetAt(world, player.x, player.z) || 'Camberwell'} until wave ${combat.wave}, with ${combat.kills} alien${combat.kills === 1 ? '' : 's'} down. Best: wave ${combat.best}.`;
+    $('dead').hidden = false;
+  }
+}
+function resetCombat() {
+  for (const al of combat.aliens) scene.remove(al.mesh);
+  combat.aliens = []; combat.hp = combat.maxHp; combat.wave = 0; combat.kills = 0; combat.state = 'calm'; combat.calm = 4; combat.spawnLeft = 0;
+  if (ufo) ufo.visible = false;
+  player.down = 0; $('dead').hidden = true;
+}
+function combatTick(dt) {
+  combat.cd -= dt; combat.swing = Math.max(0, combat.swing - dt); combat.hurtT -= dt;
+  if (combat.held) attack();
+  if (combat.state !== 'dead' && combat.hurtT <= 0 && combat.hp < combat.maxHp) combat.hp = Math.min(combat.maxHp, combat.hp + 5 * dt);
+  // waves
+  if (combat.state === 'calm') { combat.calm -= dt; if (combat.calm <= 0) startWave(); }
+  if (ufo.visible) {
+    const [tx, tz] = ufo.userData.target, leaving = ufo.userData.leaving;
+    const gx = leaving ? tx - 120 : tx, gy = leaving ? 90 : 22, gz = leaving ? tz + 90 : tz;
+    // fly in at a steady 35 m/s, easing over the last few metres
+    const ddx = gx - ufo.position.x, ddy = gy - ufo.position.y, ddz = gz - ufo.position.z, dd = Math.hypot(ddx, ddy, ddz);
+    if (dd > 1e-3) { const st = Math.min(dd, Math.max(2, Math.min(35, dd * 1.5)) * dt); ufo.position.x += ddx / dd * st; ufo.position.y += ddy / dd * st; ufo.position.z += ddz / dd * st; }
+    ufo.rotation.y += dt * 0.8;
+    const arrived = Math.hypot(ufo.position.x - tx, ufo.position.z - tz) < 3 && !leaving;
+    const beam = ufo.userData.beam; beam.visible = arrived && combat.spawnLeft > 0; beam.scale.y = ufo.position.y;
+    if (arrived && combat.spawnLeft > 0) { combat.spawnT -= dt; if (combat.spawnT <= 0) { spawnAlien(); combat.spawnLeft--; combat.spawnT = 0.7; } }
+    if (arrived && combat.spawnLeft === 0) ufo.userData.leaving = true;
+    if (leaving && ufo.position.y > 80) ufo.visible = false;
+  }
+  if (combat.state === 'wave' && combat.spawnLeft === 0 && combat.aliens.length === 0) {
+    combat.state = 'calm'; combat.calm = 8;
+    toast(`<b>Wave ${combat.wave} cleared</b>${combat.kills} aliens down. Catch your breath.`, 3000);
+  }
+  // aliens: drop out of the beam, then hunt the player
+  for (const al of combat.aliens) {
+    const u = al.mesh.userData;
+    if (al.y > 0) { al.y = Math.max(0, al.y - dt * 7); al.mesh.position.set(al.x, al.y, al.z); animChar(al.mesh, 0, dt); continue; }
+    al.stun -= dt; al.atk -= dt;
+    const dx = player.x - al.x, dz = player.z - al.z, d = Math.hypot(dx, dz) || 1;
+    let mx = 0, mz = 0;
+    if (al.stun <= 0 && combat.state !== 'dead') {
+      if (d > 1.1) { mx = dx / d * al.speed; mz = dz / d * al.speed; }
+      else if (al.atk <= 0) { al.atk = 1.1; hurt(8 + combat.wave, al); u.arms.forEach((l) => (l.rotation.x = -1.8)); }
+    }
+    for (const o of combat.aliens) { if (o === al) continue; const ox = al.x - o.x, oz = al.z - o.z, od = Math.hypot(ox, oz); if (od < 0.9 && od > 1e-3) { mx += ox / od * 2; mz += oz / od * 2; } }
+    al.vx = lerp(al.vx, mx, 1 - Math.exp(-dt * 6)); al.vz = lerp(al.vz, mz, 1 - Math.exp(-dt * 6));
+    [al.x, al.z] = collide(world, al.x + al.vx * dt, al.z + al.vz * dt);
+    // traffic doesn't stop for aliens
+    for (const mv of movers) {
+      if (mv.kind === 'ped' || mv.kind === 'dog' || mv.cur < 3) continue;
+      const [lx, lz] = toLocal(mv.mesh.position, mv.heading, al.x, al.z);
+      if (Math.abs(lx) < mv.half[0] + 0.4 && Math.abs(lz) < mv.half[1] + 0.4) { const fx = Math.sin(mv.heading), fz = Math.cos(mv.heading); killAlien(al, fx, fz, mv.cur); break; }
+    }
+    if (!combat.aliens.includes(al)) continue;
+    if (Math.hypot(al.vx, al.vz) > 0.3) al.face = angLerp(al.face, Math.atan2(al.vx, al.vz), 1 - Math.exp(-dt * 10));
+    else al.face = angLerp(al.face, Math.atan2(dx, dz), 1 - Math.exp(-dt * 6));
+    al.mesh.position.set(al.x, 0, al.z); al.mesh.rotation.y = al.face;
+    animChar(al.mesh, Math.hypot(al.vx, al.vz), dt);
+  }
+  // weapon pose: sword swings down through the arc; guns are held out level
+  const arm = player.mesh.userData.arms[1];
+  if (combat.swing > 0 && WEAPONS[combat.weapon].melee) arm.rotation.x = lerp(1.0, -2.6, combat.swing / 0.28);
+  else if (!WEAPONS[combat.weapon].melee && (combat.held || combat.swing > 0 || nearestTarget(25, 1.2))) arm.rotation.x = -1.45;
+  stepShots(dt);
+}
+function updateCombatHud() {
+  const hpPct = combat.hp / combat.maxHp;
+  $('hpFill').style.width = (hpPct * 100).toFixed(1) + '%';
+  $('hpFill').classList.toggle('low', hpPct < 0.3);
+  $('waveText').textContent = combat.state === 'calm' ? (combat.wave ? `Wave ${combat.wave + 1} in ${Math.max(0, Math.ceil(combat.calm))}s` : `First saucer in ${Math.max(0, Math.ceil(combat.calm))}s`) : combat.state === 'wave' ? `Wave ${combat.wave} · ${combat.aliens.length + combat.spawnLeft} left` : 'Overrun';
+  $('kills').textContent = combat.kills;
+}
+
+// ---------- people and dogs ----------
+// A pool of pedestrians that stays around the player, so streets always feel busy,
+// plus dog walkers and a few dogs running loose on park paths.
+const DOG_COLS = [[0x2b211a, 0xf0e6d6], [0xc98d4a, 0xf2e1c6], [0x111111, 0x111111], [0xe9e2d2, 0xe9e2d2], [0x7a5a3a, 0x3a2a1a], [0x8d8d8f, 0xdedede]];
+function makeDog(big) {
+  const [c1, c2] = DOG_COLS[Math.floor(rnd() * DOG_COLS.length)], s = big ? 1.25 : 0.8;
+  const g = new THREE.Group(), body = new THREE.Group(); body.position.y = 0.42 * s; g.add(body);
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.3 * s, 0.3 * s, 0.72 * s), lam(c1)); body.add(torso);
+  const chest = new THREE.Mesh(new THREE.BoxGeometry(0.26 * s, 0.2 * s, 0.2 * s), lam(c2)); chest.position.set(0, -0.06 * s, 0.3 * s); body.add(chest);
+  const head = new THREE.Group(); head.position.set(0, 0.2 * s, 0.42 * s); body.add(head);
+  head.add(new THREE.Mesh(new THREE.BoxGeometry(0.26 * s, 0.26 * s, 0.28 * s), lam(c1)));
+  const snout = new THREE.Mesh(new THREE.BoxGeometry(0.14 * s, 0.12 * s, 0.16 * s), lam(c2)); snout.position.set(0, -0.05 * s, 0.2 * s); head.add(snout);
+  const nose = new THREE.Mesh(new THREE.BoxGeometry(0.06 * s, 0.05 * s, 0.03 * s), lam(0x111111)); nose.position.set(0, -0.01 * s, 0.29 * s); head.add(nose);
+  for (const sd of [-1, 1]) { const ear = new THREE.Mesh(new THREE.BoxGeometry(0.06 * s, 0.14 * s, 0.08 * s), lam(c1)); ear.position.set(sd * 0.1 * s, 0.16 * s, -0.02 * s); ear.rotation.z = sd * 0.3; head.add(ear); }
+  const tail = new THREE.Group(); tail.position.set(0, 0.1 * s, -0.36 * s); body.add(tail);
+  const tm = new THREE.Mesh(new THREE.BoxGeometry(0.05 * s, 0.05 * s, 0.3 * s), lam(c1)); tm.position.z = -0.14 * s; tail.add(tm); tail.rotation.x = -0.7;
+  const legs = [];
+  for (const [x, z] of [[-0.1, 0.26], [0.1, 0.26], [-0.1, -0.26], [0.1, -0.26]]) {
+    const hip = new THREE.Group(); hip.position.set(x * s, -0.12 * s, z * s); body.add(hip);
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08 * s, 0.32 * s, 0.08 * s), lam(c1)); leg.position.y = -0.16 * s; hip.add(leg); legs.push(hip);
+  }
+  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  g.userData = { body, head, tail, legs, phase: rnd() * 6, s };
+  return g;
+}
+function animDog(d, speed, dt) {
+  const u = d.userData, amp = clamp(speed / 2.5, 0, 1.2);
+  u.phase += dt * (5 + speed * 3);
+  const sn = Math.sin(u.phase);
+  u.legs[0].rotation.x = sn * 0.8 * amp; u.legs[3].rotation.x = sn * 0.8 * amp; u.legs[1].rotation.x = -sn * 0.8 * amp; u.legs[2].rotation.x = -sn * 0.8 * amp;
+  u.body.position.y = 0.42 * u.s + Math.abs(Math.cos(u.phase)) * 0.03 * amp;
+  u.tail.rotation.y = Math.sin(performance.now() / 90 + u.phase) * 0.6;
+  u.head.rotation.x = amp < 0.1 ? Math.sin(performance.now() / 700 + u.phase) * 0.15 : 0;
+}
+const dogs = []; // { mesh, owner (mover) | null, x, z, face, speed }
+let walkable = [];
+function spawnPeople(W) {
+  walkable = W.roads.filter((r) => (r.kind === 0 || r.kind === 2 || r.kind === 3) && r.P.length > 1 && pathLen(r.P).pop() > 40);
+  for (let i = 0; i < 70; i++) {
+    const r = walkable[Math.floor(rnd() * walkable.length)];
+    const ch = makeChar({ top: pick(PALETTE.top), legs: pick(PALETTE.legs), skin: pick(PALETTE.skin), hair: pick(PALETTE.hair), shoe: pick(PALETTE.shoe) });
+    if (rnd() < 0.25) ch.userData.hips.scale.setScalar(0.72); // children
+    addMover(ch, r.P, 1.1 + rnd() * 0.6, r.kind === 0 ? r.w / 2 + 1.1 : 0.4, 'ped', { half: [0.3, 0.3] });
+  }
+  // dog walkers: every fourth pedestrian has a dog at heel
+  movers.filter((m) => m.kind === 'ped').forEach((m, i) => {
+    if (i % 4) return;
+    const d = makeDog(rnd() < 0.5); scene.add(d);
+    dogs.push({ mesh: d, owner: m, x: m.mesh.position.x, z: m.mesh.position.z, face: 0, side: rnd() < 0.5 ? -1 : 1 });
+  });
+  // dogs off the lead, bounding along park paths
+  const paths = W.roads.filter((r) => r.kind === 3 && W.parks.some((pk) => pointInPoly(r.P[0][0], r.P[0][1], pk.P)) && pathLen(r.P).pop() > 30);
+  for (let i = 0; i < Math.min(8, paths.length); i++) addMover(makeDog(rnd() < 0.6), paths[Math.floor(rnd() * paths.length)].P, 2.6 + rnd() * 1.5, 0, 'dog', { half: [0.3, 0.4] });
+}
+function recyclePeople() {
+  // keep the crowd near the player: anyone wandering > 160 m away reappears on a nearby street
+  for (const mv of movers) {
+    if (mv.kind !== 'ped') continue;
+    const o = mv.mesh.position;
+    if (Math.hypot(o.x - player.x, o.z - player.z) < 160) continue;
+    for (let t = 0; t < 25; t++) {
+      const r = walkable[Math.floor(rnd() * walkable.length)], p0 = r.P[Math.floor(r.P.length / 2)];
+      const d = Math.hypot(p0[0] - player.x, p0[1] - player.z);
+      if (d < 40 || d > 130) continue;
+      mv.P = r.P; mv.cum = pathLen(r.P); mv.len = mv.cum[mv.cum.length - 1]; mv.d = rnd() * mv.len; mv.offset = r.kind === 0 ? r.w / 2 + 1.1 : 0.4;
+      break;
     }
   }
-  // markers: a tall beam you can see over the rooftops, and a floating parcel
-  const beamG = new THREE.CylinderGeometry(0.7, 0.7, 70, 10, 1, true); beamG.translate(0, 35, 0);
-  const mk = (col) => {
-    const g = new THREE.Group();
-    g.add(new THREE.Mesh(beamG, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide })));
-    const ring = new THREE.Mesh(new THREE.RingGeometry(1.3, 1.7, 24), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.8, depthWrite: false }));
-    ring.rotation.x = -Math.PI / 2; ring.position.y = 0.15; g.add(ring);
-    const box = new THREE.Group();
-    box.add(new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.5, 0.7), lam(0xb37a45)));
-    const tape = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.52, 0.14), lam(0xe8d9b0)); box.add(tape);
-    box.position.y = 2.6; g.add(box); g.userData.box = box;
-    scene.add(g); return g;
-  };
-  game.depotMarker = mk(0x3fa0ff); game.jobMarker = mk(0xffb000);
-  game.depotMarker.position.set(game.depot.x, 0, game.depot.z);
-  game.jobMarker.visible = false;
-  updateMoney();
 }
-function newJob() {
-  const pool = (rnd() < 0.55 && game.shops.length) || !game.houses.length ? game.shops : game.houses;
-  let pickd = null;
-  for (let i = 0; i < 60; i++) {
-    const c = pool[Math.floor(rnd() * pool.length)], d = Math.hypot(c.x - player.x, c.z - player.z);
-    if (d > 110 && d < 520) { pickd = c; break; }
-    if (!pickd || Math.abs(d - 300) < Math.abs(Math.hypot(pickd.x - player.x, pickd.z - player.z) - 300)) pickd = c;
+function nearestAlienTo(x, z) {
+  let best = null, bd = 1e9;
+  for (const al of combat.aliens) { const d = Math.hypot(al.x - x, al.z - z); if (d < bd) { bd = d; best = al; } }
+  return [best, bd];
+}
+function stepDogs(dt) {
+  for (const d of dogs) {
+    const o = d.owner.mesh.position, h = d.owner.heading;
+    const tx = o.x + Math.cos(h) * 0.7 * d.side - Math.sin(h) * 0.4, tz = o.z - Math.sin(h) * 0.7 * d.side - Math.cos(h) * 0.4;
+    if (Math.hypot(tx - d.x, tz - d.z) > 8) { d.x = tx; d.z = tz; }
+    const k = 1 - Math.exp(-dt * 6), px = d.x, pz = d.z;
+    d.x = lerp(d.x, tx, k); d.z = lerp(d.z, tz, k);
+    const sp = Math.hypot(d.x - px, d.z - pz) / Math.max(dt, 1e-3);
+    if (sp > 0.2) d.face = angLerp(d.face, Math.atan2(d.x - px, d.z - pz), 1 - Math.exp(-dt * 10));
+    d.mesh.position.set(d.x, 0, d.z); d.mesh.rotation.y = d.face;
+    animDog(d.mesh, sp, dt);
   }
-  const d = Math.hypot(pickd.x - player.x, pickd.z - player.z);
-  game.job = { ...pickd, start: game.clock, allow: Math.round(20 + d / 4.2), damaged: false };
-  game.jobMarker.position.set(pickd.x, 0, pickd.z); game.jobMarker.visible = true;
-}
-const jobTitle = (j) => j.name || `A house on ${j.street}`;
-function gameTick(dt) {
-  game.clock += dt;
-  for (const m of [game.depotMarker, game.jobMarker]) { const b = m.userData.box; b.rotation.y += dt * 1.6; b.position.y = 2.6 + Math.sin(game.clock * 2.4) * 0.2; }
-  game.depotMarker.visible = game.phase === 'depot';
-  if (player.down > 0) return;
-  if (game.phase === 'depot') {
-    if (Math.hypot(player.x - game.depot.x, player.z - game.depot.z) < 3) {
-      game.phase = 'deliver'; game.bag = SHIFT_SIZE; game.done = 0; game.shiftEarn = 0;
-      newJob();
-      toast(`<b>Shift started</b>${SHIFT_SIZE} parcels in the bag. First stop: ${escapeHtml(jobTitle(game.job))}`, 3200);
-    }
-  } else if (game.job && Math.hypot(player.x - game.job.x, player.z - game.job.z) < 2.4) deliver();
-}
-function deliver() {
-  const j = game.job, left = j.allow - (game.clock - j.start), late = left < 0;
-  const mult = 1 + Math.min(game.streak, 4) * 0.25;
-  let pay = late ? 1 : (2.5 + left * 0.05) * mult;
-  if (j.damaged) pay *= 0.4;
-  pay = Math.round(pay * 20) / 20;
-  game.money += pay; game.shiftEarn += pay; game.total++; game.done++; game.bag--;
-  game.streak = late || j.damaged ? 0 : game.streak + 1;
-  store.set('money', game.money); store.set('delivered', game.total);
-  const note = j.damaged ? 'Parcel a bit squashed' : late ? 'Late, no tip' : game.streak > 1 ? `On time · streak ×${game.streak}` : 'On time';
-  if (game.bag > 0) {
-    newJob();
-    toast(`<b>+${fmtMoney(pay)}</b>${note}. Next: ${escapeHtml(jobTitle(game.job))}`, 2800);
-  } else {
-    game.job = null; game.jobMarker.visible = false; game.phase = 'depot';
-    const pb = game.shiftEarn > game.best; if (pb) { game.best = game.shiftEarn; store.set('best', game.best); }
-    toast(`<b>Shift done: ${fmtMoney(game.shiftEarn)}</b>${pb ? 'New best shift! ' : ''}Head back to the depot for more parcels.`, 4500);
-  }
-  updateMoney();
-}
-game.onHit = (mv) => {
-  const who = mv.kind === 'bus' ? `the ${mv.num} bus` : 'a car';
-  if (game.phase === 'deliver' && game.job) { game.job.damaged = true; game.streak = 0; toast(`<b>Knocked over by ${who}!</b>Parcel damaged, streak lost. Look both ways.`, 3000); }
-  else toast(`<b>Knocked over by ${who}!</b>Look both ways.`, 2600);
-};
-function updateMoney() { $('money').textContent = fmtMoney(game.money); $('streak').textContent = game.streak > 1 ? '×' + Math.min(game.streak, 5) : ''; }
-function updateJobHud() {
-  const card = $('job');
-  if (!started) { card.hidden = true; return; }
-  card.hidden = false;
-  const t = game.phase === 'depot' ? { ...game.depot, title: game.depot.name, sub: game.depot.street } : { ...game.job, title: jobTitle(game.job), sub: game.job.name ? (KIND_LABEL[game.job.kind] || 'Shop') + ' · ' + game.job.street : 'Residential' };
-  const dx = t.x - player.x, dz = t.z - player.z, d = Math.hypot(dx, dz);
-  const fx = -Math.sin(cam.yaw), fz = -Math.cos(cam.yaw), rx = Math.cos(cam.yaw), rz = -Math.sin(cam.yaw);
-  $('jobArrow').style.transform = `rotate(${Math.atan2(dx * rx + dz * rz, dx * fx + dz * fz)}rad)`;
-  $('jobKind').textContent = game.phase === 'depot' ? (game.done ? 'COLLECT MORE PARCELS' : 'COLLECT PARCELS') : `PARCEL ${game.done + 1} OF ${SHIFT_SIZE}`;
-  $('jobName').textContent = t.title;
-  $('jobMeta').textContent = `${t.sub ? t.sub + ' · ' : ''}${d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(1) + ' km'}`;
-  const timeEl = $('jobTime');
-  if (game.phase === 'deliver') {
-    const left = Math.ceil(game.job.allow - (game.clock - game.job.start));
-    timeEl.textContent = left >= 0 ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : 'LATE';
-    timeEl.classList.toggle('late', left < 10);
-  } else timeEl.textContent = '';
-  updateMoney();
 }
 
 // ---------- loop ----------
+let recycleT = 0;
 let last = performance.now(), started = false, hudT = 0, lastStreet = '', saveT = 0;
 const tmpV = new THREE.Vector3();
 function frame(now) {
@@ -1796,6 +2062,7 @@ function frame(now) {
   let m = Math.hypot(ix, iy); if (m > 1) { ix /= m; iy /= m; m = 1; }
   if (!started || player.down > 0) { ix = iy = m = 0; }
   const run = keys.has('shift') || (stick.id !== null && m > 0.85);
+  combat.held = fireHeld || mouseFire || keys.has(' ') || keys.has('j');
   const target = m < 0.08 ? 0 : (run ? 13 : 2.5 + 4.5 * m);
   player.speed = lerp(player.speed, target, 1 - Math.exp(-dt * 8));
   if (m >= 0.08) {
@@ -1815,14 +2082,24 @@ function frame(now) {
   const pm = player.mesh; pm.position.set(player.x, 0, player.z); pm.rotation.y = player.face;
   if (player.down > 0) { const u = pm.userData; u.hips.rotation.x = lerp(u.hips.rotation.x, -1.45, 1 - Math.exp(-dt * 14)); u.hips.position.y = lerp(u.hips.position.y, 0.3, 1 - Math.exp(-dt * 14)); }
   else animChar(pm, player.speed, dt);
+  if (started) combatTick(dt);
+  stepPhysics(dt);
 
   // movers
   for (const mv of movers) {
-    if (mv.pause > 0) { mv.pause -= dt; if (mv.kind === 'ped') animChar(mv.mesh, 0, dt); continue; }
-    if (mv.kind === 'ped') {
-      // step aside for the player: wait while they're right in front
-      const [l, a] = toLocal(mv.mesh.position, mv.heading, player.x, player.z);
-      mv.cur = a > 0 && a < 1.7 && Math.abs(l) < 0.8 ? 0 : mv.speed;
+    if (mv.pause > 0) { mv.pause -= dt; if (mv.kind === 'ped') animChar(mv.mesh, 0, dt); if (mv.kind === 'dog') animDog(mv.mesh, 0, dt); continue; }
+    if (mv.kind === 'ped' || mv.kind === 'dog') {
+      const [al, ad] = nearestAlienTo(mv.mesh.position.x, mv.mesh.position.z);
+      if (al && ad < 30) {
+        // run away from the nearest alien along the street
+        const [, , tdx, tdz] = sampleAt(mv.P, mv.cum, mv.d);
+        if ((tdx * mv.dir) * (mv.mesh.position.x - al.x) + (tdz * mv.dir) * (mv.mesh.position.z - al.z) < 0) mv.dir = -mv.dir;
+        mv.cur = mv.kind === 'dog' ? 5.5 : 3.6; mv.pause = 0;
+      } else {
+        // step aside for the player: wait while they're right in front
+        const [l, a] = toLocal(mv.mesh.position, mv.heading, player.x, player.z);
+        mv.cur = a > 0 && a < 1.7 && Math.abs(l) < 0.8 ? 0 : mv.speed;
+      }
     } else updateVehicleSpeed(mv, dt);
     mv.d += mv.dir * mv.cur * dt;
     if (mv.d > mv.len) { mv.d = mv.len; mv.dir = -1; mv.pause = mv.kind === 'bus' ? 4 : 1 + rnd() * 4; }
@@ -1834,8 +2111,9 @@ function frame(now) {
     mv.heading = angLerp(mv.heading, Math.atan2(tx, tz), 1 - Math.exp(-dt * (mv.kind === 'ped' ? 8 : 3)));
     mv.mesh.rotation.y = mv.heading;
     if (mv.kind === 'ped') animChar(mv.mesh, mv.cur, dt);
+    if (mv.kind === 'dog') animDog(mv.mesh, mv.cur, dt);
   }
-  if (started) gameTick(dt);
+  stepDogs(dt);
   // camera: crane upwards until the line of sight to the player clears the buildings
   const ox = player.x, oy = 1.4, oz = player.z;
   const blockedAt = (yaw, pitch, dist) => {
@@ -1878,7 +2156,8 @@ function frame(now) {
     const near = $('near');
     if (np && started) { near.innerHTML = `<small>${KIND_LABEL[np.kind] || np.kind.replace(/_/g, ' ')}</small>${escapeHtml(np.name)}`; near.style.opacity = 1; } else near.style.opacity = 0;
     drawMini();
-    updateJobHud();
+    updateCombatHud();
+    if (now > recycleT) { recycleT = now + 1000; recyclePeople(); }
     if (toastT && now > toastT) { $('toast').classList.remove('show'); toastT = 0; }
     if (now > saveT) { saveT = now + 3000; store.set('pos', [player.x, player.z, player.face, cam.yaw]); }
   }
@@ -1908,13 +2187,6 @@ async function start(saved) {
   world = build(D);
   console.log('cambers stats', JSON.stringify(world.stats));
   seed = 99;
-  // pedestrians on pavements and paths
-  const walkable = world.roads.filter((r) => (r.kind === 0 || r.kind === 2 || r.kind === 3) && r.P.length > 1);
-  for (let i = 0; i < 40 && walkable.length; i++) {
-    const r = walkable[Math.floor(rnd() * walkable.length)];
-    const ch = makeChar({ top: pick(PALETTE.top), legs: pick(PALETTE.legs), skin: pick(PALETTE.skin), hair: pick(PALETTE.hair), shoe: pick(PALETTE.shoe) });
-    addMover(ch, r.P, 1.1 + rnd() * 0.6, r.kind === 0 ? r.w / 2 + 1.1 : 0.4, 'ped');
-  }
   // buses carry real Camberwell route numbers; cars share the main roads
   world.routes.slice(0, 8).forEach((rt) => {
     const nums = BUS_ROUTES[rt.name] || ['12'], num = nums[Math.floor(rnd() * nums.length)];
@@ -1923,29 +2195,32 @@ async function start(saved) {
   });
   world.roads.filter((r) => r.kind === 0 && ['secondary', 'tertiary'].includes(r.hw) && pathLen(r.P).pop() > 120).slice(0, 10)
     .forEach((r) => addMover(makeCar(pick(CAR_COLS)), r.P, 7 + rnd() * 3, Math.min(1.8, r.w / 4), 'car', { half: [0.92, 2.17] }));
-  setupGame(world);
+  spawnPeople(world);
+  ufo = makeUfo();
   buildMini(world);
   buildPlaces();
   player.mesh = makeChar({ top: 0x4a1424, legs: 0x2a3550, skin: 0xe3b48f, hair: 0x2a1a10, shoe: 0xf3e4b9 });
   // cream hood trim — the Camberwell Beauty's border
   const trim = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.1, 0.38), lam(0xf3e4b9)); trim.position.y = 0.77; player.mesh.userData.hips.add(trim);
   scene.add(player.mesh);
+  player.weapons = makeWeaponModels(player.mesh.userData.arms[1]); setWeapon(1);
   const pos = saved.pos || store.get('pos');
   const [gx, gz] = toXZ(51.47425, -0.09238);
   if (pos && isFinite(pos[0])) { player.x = pos[0]; player.z = pos[1]; player.face = pos[2] || 0; cam.yaw = pos[3] || cam.yaw; [player.x, player.z] = freeSpot(player.x, player.z); }
   else teleport(gx, gz);
   cam.x = player.x + 6; cam.z = player.z + 6; cam.y = 6;
-  const btn = $('start'); btn.disabled = false; btn.textContent = game.total ? 'Start another shift' : 'Start shift';
+  const btn = $('start'); btn.disabled = false; btn.textContent = combat.best ? `Defend SE5 (best: wave ${combat.best})` : 'Defend SE5';
   btn.focus({ preventScroll: true });
 }
 $('start').addEventListener('click', () => {
   $('intro').hidden = true; started = true;
   try { navigator.wakeLock && navigator.wakeLock.request('screen').catch(() => {}); } catch {}
-  toast(`<b>Head to the depot</b>${escapeHtml(game.depot.name)}. Follow the arrow or the blue beam.`, 3800);
+  $('vitals').hidden = false; combat.calm = 6;
+  toast('<b>Something’s in the sky</b>Get ready. Hold FIRE to attack; tap the weapon to switch.', 3800);
 });
 window.claude?.hot?.snapshot?.(() => ({ pos: [player.x, player.z, player.face, cam.yaw] }));
 requestAnimationFrame(frame);
 window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
-window.__cambers = { player, cam, get world() { return world; }, game, movers, toXZ, teleport, renderer, scene };
+window.__cambers = { player, cam, get world() { return world; }, combat, spawnAlien, get ufo() { return ufo; }, dogs, physObjs, movers, toXZ, teleport, renderer, scene };
 })();
 </script>

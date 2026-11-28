@@ -4,16 +4,20 @@ A small browser game: wander the real streets of Camberwell (London SE5) as a
 cartoon character. Streets, buildings, parks, trees, bus routes and shop/pub
 names all come from OpenStreetMap.
 
-- **Walk:** drag on the left half of the screen (phone) or use WASD/arrow keys.
-  Push the stick all the way, or hold Shift, to run (about 13 m/s).
+- **Move:** drag on the left half of the screen (phone) or WASD/arrow keys.
+  Push the stick all the way, or hold Shift, to run.
 - **Look:** drag on the right half (or drag with the mouse). Pinch or scroll to zoom.
-- **Goal:** you're a courier. Collect 5 parcels at Camberwell Delivery Office
-  (blue beam), then deliver each one to a real shop, pub or house (amber beam).
-  Quick deliveries earn tips and build a streak; late ones pay £1. Getting hit
-  by a bus or car damages the parcel and loses your streak.
+- **Fight:** hold FIRE (or Space, or click) to attack; tap the weapon chip
+  (or F / 1-3) to switch between sword, blaster and shotgun. Attacks lock on
+  to the nearest alien in front of you.
+- **Goal:** saucers beam aliens down in waves. Survive as many waves as you can.
+  Health regenerates when you're out of the fight. Buses and cars still hurt.
 - **Look:** switch between Pixel (default), Chunky and Smooth rendering.
-- **Places:** jump to landmarks such as Camberwell Green, Camberwell Grove or
+- **Places:** jump to landmarks such as Camberwell Green, Brunswick Park or
   Denmark Hill station.
+
+Pedestrians and dogs stay around you and run from the aliens; they can't be hurt.
+Defeated aliens are rigid bodies in a cannon.js physics world.
 
 ## Layout
 
