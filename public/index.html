@@ -428,6 +428,15 @@ function makeKit() {
     for (let i = 0; i < 9000; i++) { const v = 200 + Math.random() * 55; g.fillStyle = rgb(v, v, v); g.fillRect(Math.random() * 256, Math.random() * 256, 1.5, 1.5); }
     for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(0,0,0,${Math.random() * 0.05})`; g.beginPath(); g.arc(Math.random() * 256, Math.random() * 256, 6 + Math.random() * 24, 0, 7); g.fill(); }
   });
+  K.slabs = tex(256, 256, (g) => {
+    // 900 x 600 mm York-stone-style slabs, 2 x 3 per 1.8 m tile
+    g.fillStyle = '#8f8c86'; g.fillRect(0, 0, 256, 256);
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 2; c++) {
+      const v = 205 + Math.random() * 30, x = c * 128 + (r % 2) * 64;
+      for (const xx of [x, x - 256]) { g.fillStyle = rgb(v, v - 2, v - 7); g.fillRect(xx + 2, r * 85 + 2, 124, 81); }
+    }
+    for (let i = 0; i < 2500; i++) { const v = Math.random() * 40; g.fillStyle = `rgba(${v},${v},${v},0.08)`; g.fillRect(Math.random() * 256, Math.random() * 256, 2, 2); }
+  });
   K.grass = tex(256, 256, (g) => {
     g.fillStyle = '#7f9a5a'; g.fillRect(0, 0, 256, 256);
     for (let i = 0; i < 7000; i++) { g.fillStyle = `hsl(${78 + Math.random() * 30},${30 + Math.random() * 25}%,${28 + Math.random() * 22}%)`; g.fillRect(Math.random() * 256, Math.random() * 256, 1.5, 2.5); }
@@ -488,8 +497,104 @@ function tri3(buf, A, B, Cc, n, col, uv) {
   if ((uy * vz - uz * vy) * n[0] + (uz * vx - ux * vz) * n[1] + (ux * vy - uy * vx) * n[2] < 0) { const t = B; B = Cc; Cc = t; uv = [uv[0], uv[2], uv[1]]; }
   for (const [p, t] of [[A, uv[0]], [B, uv[1]], [Cc, uv[2]]]) buf.v(p[0], p[1], p[2], n[0], n[1], n[2], col, t[0], t[1]); }
 
+// ---------- house variety: Brunswick Park Italianate villas and Gothic gables ----------
+// Modelled on photos of Brunswick Park, SE5: yellow stock brick, white stucco arched window
+// surrounds, a herringbone-filled relieving arch over the big ground-floor window, columned
+// porticos up steep steps with black railings, white-painted basements behind low white walls.
+const ITALIANATE_STREETS = new Set(['Brunswick Park', 'Benhill Road', 'Brunswick Villas', 'Vestry Road', 'Grove Park', 'Lyndhurst Way', 'Lyndhurst Grove', 'Bushey Hill Road', 'Talfourd Road', 'Kemerton Road', 'Ivanhoe Road']);
+// The green-door house photographed on Brunswick Park (east end of the north terrace).
+const PHOTO_HOUSES = [{ x: 532, z: -95, tex: 'tex/brunswick-21.jpg', h: 11.6 }];
+
+function makeHouseKit(K) {
+  const T = (draw) => { const [c, g] = canvas(512, 256); draw(g); return toTex(c); };
+  const archSash = (g, cx, top, w, h, variant, white = '#f4f1ea') => {
+    // white stucco surround with a segmental arched head and a keystone
+    g.fillStyle = white; g.fillRect(cx - w / 2 - 10, top - 4, w + 20, h + 14);
+    g.beginPath(); g.ellipse(cx, top, w / 2 + 12, 18, 0, Math.PI, 0); g.fill();
+    g.fillStyle = 'rgba(0,0,0,.15)'; g.fillRect(cx - 5, top - 20, 10, 16);
+    g.save(); g.beginPath(); g.ellipse(cx, top + 2, w / 2, 12, 0, Math.PI, 0); g.rect(cx - w / 2, top + 2, w, h - 2); g.clip();
+    glass(g, cx - w / 2, top - 12, w, h + 12, variant); g.restore();
+    g.fillStyle = white; g.fillRect(cx - w / 2, top + h / 2 - 3, w, 6); g.fillRect(cx - 1.5, top - 10, 3, h + 8);
+    g.fillStyle = '#ebe7dc'; g.fillRect(cx - w / 2 - 14, top + h + 8, w + 28, 8);
+  };
+  K.ital_upper = T((g) => {
+    brickWall(g, 0, 0, 512, 256, [192, 168, 120], { grey: 0.35, burnt: 0.05 });
+    for (let bay = 0; bay < 2; bay++) archSash(g, bay * 256 + 128, 62, 78, 150, (bay * 2 + 1) % 4);
+    g.fillStyle = '#f1ede3'; g.fillRect(0, 240, 512, 10); g.fillStyle = 'rgba(0,0,0,.2)'; g.fillRect(0, 250, 512, 3);
+  });
+  K.ital_top = T((g) => {
+    brickWall(g, 0, 0, 512, 256, [188, 164, 118], { grey: 0.35, burnt: 0.05 });
+    // bracketed brick cornice with dentils under the eaves
+    g.fillStyle = '#5a4a3a'; g.fillRect(0, 0, 512, 10);
+    for (let x = 4; x < 512; x += 22) { g.fillStyle = '#a88f68'; g.fillRect(x, 10, 12, 18); g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(x, 28, 12, 4); }
+    for (let bay = 0; bay < 2; bay++) archSash(g, bay * 256 + 128, 80, 74, 136, (bay + 2) % 4);
+  });
+  K.ital_ground = T((g) => {
+    brickWall(g, 0, 0, 512, 256, [190, 166, 118], { grey: 0.35, burnt: 0.05 });
+    // door bay: panelled front door, rectangular fanlight, stucco architrave
+    const dx = 150;
+    g.fillStyle = '#f4f1ea'; g.fillRect(dx - 52, 24, 104, 232);
+    g.fillStyle = '#26303a'; g.fillRect(dx - 36, 40, 72, 30);
+    g.fillStyle = '#1f4f3e'; g.fillRect(dx - 36, 76, 72, 180);
+    g.fillStyle = 'rgba(255,255,255,.1)'; for (let j = 0; j < 3; j++) { g.fillRect(dx - 28, 86 + j * 56, 24, 44); g.fillRect(dx + 4, 86 + j * 56, 24, 44); }
+    g.fillStyle = '#d0aa45'; g.fillRect(dx - 8, 150, 16, 4); g.beginPath(); g.arc(dx + 24, 160, 3, 0, 7); g.fill();
+    // window bay: herringbone tympanum in a brick relieving arch over a wide tripartite sash
+    const wx = 372, ww = 200;
+    g.save(); g.beginPath(); g.ellipse(wx, 70, ww / 2 + 16, 52, 0, Math.PI, 0); g.closePath(); g.clip();
+    g.fillStyle = '#8c7a5c'; g.fillRect(wx - 130, 10, 260, 70);
+    g.strokeStyle = '#b59b6e'; g.lineWidth = 4;
+    for (let k = -140; k < 140; k += 10) { g.beginPath(); g.moveTo(wx + k, 70); g.lineTo(wx + k + 20, 20); g.stroke(); g.beginPath(); g.moveTo(wx + k + 10, 70); g.lineTo(wx + k - 10, 20); g.stroke(); }
+    g.restore();
+    g.strokeStyle = '#a3825c'; g.lineWidth = 8; g.beginPath(); g.ellipse(wx, 70, ww / 2 + 16, 52, 0, Math.PI, 0); g.stroke();
+    g.fillStyle = '#f4f1ea'; g.fillRect(wx - ww / 2 - 12, 70, ww + 24, 12); g.fillRect(wx - ww / 2 - 12, 82, ww + 24, 140);
+    glass(g, wx - ww / 2, 88, ww, 126, 1);
+    g.fillStyle = '#f4f1ea'; g.fillRect(wx - ww / 2, 148, ww, 6); g.fillRect(wx - ww / 6 - 2, 88, 5, 126); g.fillRect(wx + ww / 6 - 2, 88, 5, 126);
+    g.fillStyle = '#ebe7dc'; g.fillRect(wx - ww / 2 - 18, 220, ww + 36, 10);
+  });
+  K.basement = T((g) => {
+    // white-painted brick lower ground floor with two small sashes
+    brickWall(g, 0, 0, 512, 256, [236, 233, 226], { vary: 0.03, mortar: '#d9d5cb', course: 6 });
+    sash(g, 150, 40, 110, 170, { panesX: 2, panesY: 1, variant: 2 });
+    sash(g, 370, 40, 110, 170, { panesX: 2, panesY: 1, variant: 1 });
+  });
+  K.gableCream = (() => {
+    const [c, g] = canvas(256, 256);
+    stucco(g, 0, 0, 256, 256, '#f0e6c8');
+    g.fillStyle = '#f8f3e6'; g.beginPath(); g.ellipse(128, 140, 46, 40, 0, Math.PI, 0); g.fill();
+    g.fillStyle = 'rgba(160,140,100,.5)'; for (let a = 0; a < 7; a++) { g.save(); g.translate(128, 140); g.rotate(Math.PI + (a + 0.5) * Math.PI / 7); g.fillRect(0, -2, 40, 4); g.restore(); }
+    sash(g, 128, 152, 76, 84, { panesX: 2, panesY: 1, variant: 1 });
+    return toTex(c);
+  })();
+  K.dormer = (() => {
+    const [c, g] = canvas(256, 128);
+    g.fillStyle = '#f4f2ec'; g.fillRect(0, 0, 256, 128);
+    sash(g, 70, 16, 92, 100, { panesX: 3, panesY: 1, variant: 1 });
+    sash(g, 186, 16, 92, 100, { panesX: 3, panesY: 1, variant: 2 });
+    return toTex(c, false);
+  })();
+}
+
+// Oriented box into a vertex-coloured buffer. ang rotates about y like Object3D.rotation.y:
+// local x → (cos, -sin), local z → (sin, cos).
+function obox(buf, cx, cy, cz, w, h, d, ang, col) {
+  const c = Math.cos(ang), s = Math.sin(ang), hw = w / 2, hd = d / 2;
+  const P = (x, y, z) => [cx + x * c + z * s, cy + y, cz - x * s + z * c];
+  const v = [P(-hw, 0, -hd), P(hw, 0, -hd), P(hw, 0, hd), P(-hw, 0, hd), P(-hw, h, -hd), P(hw, h, -hd), P(hw, h, hd), P(-hw, h, hd)];
+  const ctr = [cx, cy + h / 2, cz], Z = [[0, 0], [0, 0], [0, 0]];
+  for (const f of [[4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]]) {
+    const Q = f.map((i) => v[i]);
+    const fc = [0, 1, 2].map((k) => (Q[0][k] + Q[1][k] + Q[2][k] + Q[3][k]) / 4);
+    let n = [fc[0] - ctr[0], fc[1] - ctr[1], fc[2] - ctr[2]]; const l = Math.hypot(...n) || 1; n = n.map((x) => x / l);
+    tri3(buf, Q[0], Q[1], Q[2], n, col, Z); tri3(buf, Q[0], Q[2], Q[3], n, col, Z);
+  }
+}
+// Where along an edge a texture's u=0 starts.
+// (vquad swaps u0/u1 along with the endpoints, so u = 0 always sits at e.a.)
+function edgeStart(e) { return { A: e.a, dx: (e.b[0] - e.a[0]) / e.len, dz: (e.b[1] - e.a[1]) / e.len }; }
+
 function buildBuildings(W, D, N, grow) {
   const K = W.kit;
+  makeHouseKit(K);
   const mats = {};
   const matFor = (key) => mats[key] || (mats[key] = new THREE.MeshLambertMaterial({ map: K[key], vertexColors: true, side: THREE.DoubleSide }));
   const bufs = new Map();
@@ -552,7 +657,7 @@ function buildBuildings(W, D, N, grow) {
 
   // pass 3: classify each building as a Camberwell type
   for (const b of blds) {
-    const front = b.edges.filter((e) => e.facing && e.gap < 22).sort((p, q) => q.len - p.len)[0];
+    const front = b.edges.filter((e) => e.facing && e.gap < 22 && e.len > 2).sort((p, q) => (p.gap - p.len * 0.4) - (q.gap - q.len * 0.4))[0];
     b.front = front;
     const street = front ? front.road : '';
     const hasShopStreet = b.edges.some((e) => e.facing && SHOP_STREETS.has(e.road) && e.gap < 9);
@@ -574,10 +679,68 @@ function buildBuildings(W, D, N, grow) {
     b.door = b.upper === 'stucco' || b.upper === 'stuccoPink' ? (r2 < 0.6 ? 'door_stucco' : 'door_stucco_red')
       : b.upper === 'red' ? 'door_red' : b.type === 'georgian' ? (r2 < 0.5 ? 'door_stucco' : 'door_stock') : (r2 < 0.5 ? 'door_stock' : 'door_stock_blue');
     b.parapet = b.type === 'georgian' || b.type === 'shop';
+    if ((b.type === 'victorian' || b.type === 'georgian') && b.front) {
+      const hs = hashStr(blockKey + 'style');
+      if (ITALIANATE_STREETS.has(street) || hs < 0.22) { b.type = 'italianate'; b.upper = 'stock'; b.parapet = false; }
+      else if (b.type === 'victorian' && hs > 0.84 && b.area < 260) { b.type = 'gothic'; b.upper = hs > 0.92 ? 'red' : 'stock2'; b.door = b.upper === 'red' ? 'door_red' : 'door_stock'; }
+    }
+    for (const ph of PHOTO_HOUSES) {
+      if (ph.x >= b.bbox[0] - 1 && ph.x <= b.bbox[2] + 1 && ph.z >= b.bbox[1] - 1 && ph.z <= b.bbox[3] + 1 && b.front) { b.type = 'italianate'; b.upper = 'stock'; b.parapet = false; b.photo = ph.tex; b.h = ph.h; }
+    }
   }
 
   // pass 4: geometry
-  const chimneys = [], spires = [];
+  const chimneys = [], spires = [], WHITE = new THREE.Color(1, 1, 1);
+  const photoBufs = new Map();
+  const photoB = (path) => { let b = photoBufs.get(path); if (!b) photoBufs.set(path, b = new Buf(true)); return b; };
+  function italianateEdge(b, e, col) {
+    const { a, b: c, len, nx, nz } = e, hh = b.h;
+    const front = e.facing && e.gap < 24 && len > 3;
+    const nb = len < 2.2 ? len / BAY : Math.max(1, Math.round(len / BAY));
+    const units = Math.max(1, Math.round(len / 6));
+    const bTop = 1.3, gTopI = Math.min(4.6, hh - 2.6);
+    vquad(B(front ? 'basement' : 'plain'), a, c, 0, bTop, nx, nz, col, 0, front ? units : len / 7.2, 0, front ? 1 : bTop / 3.1);
+    vquad(B(front ? 'ital_ground' : 'ital_upper'), a, c, bTop, gTopI, nx, nz, col, 0, front ? units : nb / 2, 0, 1);
+    const topStart = hh - gTopI < 4.5 ? gTopI : hh - 3.2;
+    if (topStart > gTopI + 0.3) vquad(B('ital_upper'), a, c, gTopI, topStart, nx, nz, col, 0, nb / 2, 0, Math.max(1, Math.round((topStart - gTopI) / FLOOR)));
+    vquad(B('ital_top'), a, c, topStart, hh, nx, nz, col, 0, nb / 2, 0, 1);
+    if (!front || e.gap < 2.8) return;
+    // steps, portico and bins for each house; a low white wall along the front garden
+    const st = edgeStart(e), unitLen = len / units, ang = Math.atan2(nx, nz), garden = e.gap - 2.4;
+    const PAINT = new THREE.Color(0xeeebe3), STEP = new THREE.Color(0x4a4b4f), doors = [];
+    for (let k = 0; k < units; k++) {
+      const s0 = (k + 0.293) * unitLen; doors.push(s0);
+      const at = (o, al = 0) => [st.A[0] + st.dx * (s0 + al) + nx * o, st.A[1] + st.dz * (s0 + al) + nz * o];
+      const run = clamp(garden - 0.3, 1.2, 2.4);
+      let [x, z] = at(0.6); obox(trim, x, 0, z, 1.7, bTop, 1.2, ang, PAINT);
+      for (let i = 0; i < 6; i++) { [x, z] = at(1.2 + (i + 0.5) * run / 6); obox(trim, x, 0, z, 1.4, bTop * (6 - i) / 7, run / 6 + 0.02, ang, STEP); }
+      for (const sd of [-0.75, 0.75]) {
+        const p0 = at(1.2, sd), p1 = at(1.2 + run, sd);
+        quad3(railB, [p0[0], bTop + 0.05, p0[1]], [p1[0], 0.1, p1[1]], [p1[0], 1.0, p1[1]], [p0[0], bTop + 0.95, p0[1]], col, [[0, 0], [run / 0.55, 0], [run / 0.55, 1], [0, 1]]);
+      }
+      if (gTopI > bTop + 2.6) {
+        for (const sd of [-0.78, 0.78]) { [x, z] = at(0.5, sd); obox(trim, x, bTop, z, 0.26, gTopI - bTop - 0.55, 0.26, ang, PAINT); }
+        [x, z] = at(0.45); obox(trim, x, gTopI - 0.55, z, 2.1, 0.55, 0.95, ang, PAINT);
+      }
+      if (garden > 1.6) for (const [al, bc] of [[1.5, 0x2a5fb0], [2.2, 0x3d6b3b]]) {
+        if (hashStr(b.cx + ',' + k + ',' + al) < 0.25) continue;
+        [x, z] = at(garden - 0.7, al); obox(trim, x, 0, z, 0.6, 1.05, 0.72, ang, new THREE.Color(bc));
+      }
+    }
+    if (garden > 1.6) {
+      const o = Math.min(garden - 0.15, 8), WALLC = new THREE.Color(0xe9e6dd);
+      let s0 = 0;
+      for (const [g0, g1] of doors.map((d) => [d - 0.85, d + 0.85]).concat([[len, len]])) {
+        const L = g0 - s0;
+        if (L > 0.3) {
+          const mid = s0 + L / 2;
+          obox(trim, st.A[0] + st.dx * mid + nx * o, 0, st.A[1] + st.dz * mid + nz * o, L, 0.85, 0.3, ang, WALLC);
+          for (const ps of [s0, g0]) obox(trim, st.A[0] + st.dx * ps + nx * o, 0, st.A[1] + st.dz * ps + nz * o, 0.45, 1.1, 0.45, ang, WALLC);
+        }
+        s0 = g1;
+      }
+    }
+  }
   const PLAIN_V0 = 0.87, PLAIN_V1 = 0.98;
   let signSlot = 0;
   const [sc, sg] = canvas(512 * SIGN_COLS, 64 * SIGN_ROWS);
@@ -589,6 +752,8 @@ function buildBuildings(W, D, N, grow) {
       const e = b.edges[i], { a, b: c, len, nx, nz } = e;
       const nb = len < 2.2 ? len / BAY : Math.max(1, Math.round(len / BAY));
       if (isShed) { vquad(B(b.upper), a, c, 0, hh, nx, nz, col, 0, len / 7.2, 0, hh / 3.1); continue; }
+      if (b.photo && e === b.front) { vquad(photoB(b.photo), a, c, 0, hh, nx, nz, WHITE, 0, Math.max(1, Math.round(len / 8.5)), 0, 1); continue; }
+      if (b.type === 'italianate') { italianateEdge(b, e, col); continue; }
       let gKey = b.upper, gu = nb / 2;
       const shopFront = e.shopEdge || (b.type === 'shop' && e.facing && e.gap < 10 && SHOP_STREETS.has(e.road));
       if (shopFront && len > 2.5 && b.type !== 'church') {
@@ -676,12 +841,12 @@ function buildBuildings(W, D, N, grow) {
     const rs = b.roofShape;
     if (rs === 'flat' || b.type === 'modern' || b.type === 'estate' || b.type === 'shed' || b.parapet) return null;
     if (b.type === 'pavilion') return null;
-    const th = b.type === 'church' ? axisFor({ ...b, front: null }) : axisFor(b);
+    const th = b.type === 'church' ? axisFor({ ...b, front: null }) : b.type === 'gothic' ? axisFor(b) + Math.PI / 2 : axisFor(b);
     const F = frame(b, th);
     if (F.rect < 0.7 || b.area > 700 && b.type !== 'church') return null;
     const depth = F.v1 - F.v0;
-    const rh = b.type === 'church' ? Math.min(depth * 0.75, 10) : Math.min(depth * (rs === 'hipped' ? 0.32 : 0.38), 3.6);
-    return { th, F, rh, hipped: rs === 'hipped' || rs === 'half-hipped' || (b.type === 'victorian' && !b.front && b.area > 120), tiles: b.upper === 'red' && hashStr(b.cx + 'r') < 0.3 };
+    const rh = b.type === 'church' ? Math.min(depth * 0.75, 10) : b.type === 'gothic' ? Math.min(depth * 0.8, 5.5) : Math.min(depth * (rs === 'hipped' ? 0.32 : 0.38), 3.6);
+    return { th, F, rh, hipped: b.type !== 'gothic' && (rs === 'hipped' || rs === 'half-hipped' || (b.type === 'victorian' && !b.front && b.area > 120)), tiles: b.upper === 'red' && hashStr(b.cx + 'r') < 0.3 };
   }
   function emitPitched(b, R, col) {
     const { F, rh } = R, hh = b.h, ov = 0.3, vm = (F.v0 + F.v1) / 2, half = (F.v1 - F.v0) / 2;
@@ -703,10 +868,28 @@ function buildBuildings(W, D, N, grow) {
         quad3(B(key), Y(ux, F.v0 - ov, hh - eaveDrop), Y(ux, F.v1 + ov, hh - eaveDrop), Y(uRidge, vm, hh + rh), Y(uRidge, vm, hh + rh), rc, [[0, 0], [(half * 2) / 4, 0], [half / 4, slopeLen], [half / 4, slopeLen]]);
       } else {
         const n = [F.ux * dir, 0, F.uz * dir];
-        tri3(B(b.upper), Y(ue, F.v0, hh), Y(ue, F.v1, hh), Y(ue, vm, hh + rh), n, col, [[0, PLAIN_V0], [(half * 2) / BAY / 2, PLAIN_V0], [half / BAY / 2, PLAIN_V1]]);
+        if (b.type === 'gothic') {
+          tri3(B('gableCream'), Y(ue, F.v0, hh), Y(ue, F.v1, hh), Y(ue, vm, hh + rh), n, WHITE, [[0, 0], [1, 0], [0.5, 1]]);
+          const BARGE = new THREE.Color(0xf2ecdc), uo = ue + dir * 0.12;
+          for (const ve of [F.v0 - ov, F.v1 + ov]) quad3(trim, Y(uo, ve, hh - eaveDrop), Y(uo, vm, hh + rh + 0.1), Y(uo, vm, hh + rh - 0.32), Y(uo, ve, hh - eaveDrop - 0.36), BARGE, [[0, 0], [0, 0], [0, 0], [0, 0]]);
+        } else tri3(B(b.upper), Y(ue, F.v0, hh), Y(ue, F.v1, hh), Y(ue, vm, hh + rh), n, col, [[0, PLAIN_V0], [(half * 2) / BAY / 2, PLAIN_V0], [half / BAY / 2, PLAIN_V1]]);
       }
     }
     if (b.type !== 'church') addChimneys(b, R.th, hh + rh - 0.55, hh, 1.3, F);
+    if (b.front && (b.type === 'italianate' || (b.type === 'victorian' && hashStr(b.cx + 'dm') < 0.35))) {
+      // box dormers on the street-facing slope, one per house
+      const vfront = -b.front.mx * F.uz + b.front.mz * F.ux, side = Math.abs(vfront - F.v0) < Math.abs(vfront - F.v1) ? -1 : 1;
+      const vdx = -F.uz * side, vdz = F.ux * side, vf = side < 0 ? F.v0 + 0.9 : F.v1 - 0.9;
+      const yE = hh + rh * (1 - Math.abs(vf - vm) / half), depth = Math.abs(vm - vf), ang = Math.atan2(-F.uz, F.ux);
+      const n = Math.max(1, Math.round((F.u1 - F.u0) / 6)), SLATE = new THREE.Color(0x474c55);
+      for (let k = 0; k < n; k++) {
+        if (b.type === 'victorian' && hashStr(b.cx + 'd' + k) < 0.3) continue;
+        const uc = lerp(F.u0, F.u1, (k + 0.5) / n), [cx, cz] = F.Wp(uc, (vf + vm) / 2);
+        obox(trim, cx, yE - 0.4, cz, 2.4, 2.0, depth, ang, SLATE);
+        const pa = F.Wp(uc - 1.1, vf), pb = F.Wp(uc + 1.1, vf);
+        vquad(B('dormer'), pa, pb, yE - 0.2, yE + 1.45, vdx, vdz, WHITE, 0, 1, 0, 1, 0.02);
+      }
+    }
   }
   function addChimneys(b, th, baseY, hh, height, F0) {
     const F = F0 || frame(b, th);
@@ -751,6 +934,11 @@ function buildBuildings(W, D, N, grow) {
   // build meshes
   const signTex = toTex(sc, false);
   for (const [key, buf] of bufs) { const m = new THREE.Mesh(buf.geo(), matFor(key)); m.castShadow = m.receiveShadow = true; scene.add(m); }
+  for (const [path, buf] of photoBufs) {
+    const t = new THREE.TextureLoader().load(path); t.anisotropy = 4; t.wrapS = THREE.RepeatWrapping;
+    const m = new THREE.Mesh(buf.geo(), new THREE.MeshLambertMaterial({ map: t, vertexColors: true, side: THREE.DoubleSide }));
+    m.castShadow = m.receiveShadow = true; scene.add(m);
+  }
   const extra = [
     [roofFlat, new THREE.MeshLambertMaterial({ map: K.flat, vertexColors: true, side: THREE.DoubleSide })],
     [trim, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })],
@@ -975,7 +1163,7 @@ function build(D) {
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), new THREE.MeshLambertMaterial({ color: 0xc4cfb0, map: K.grass }));
   ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
 
-  const flatB = new Buf(false, 1 / 3.5);
+  const flatB = new Buf(false, 1 / 3.5), paveB = new Buf(false, 1 / 1.8);
   const AREA = { park: [C(0x8fbf62), 0.02], pitch: [C(0x6aa84f), 0.025], wood: [C(0x5f9447), 0.022], water: [C(0x6fa6c9), 0.03], rail: [C(0xa49c8c), 0.018], paved: [C(0xbdb9ae), 0.028], campus: [C(0xb9b6a6), 0.015] };
   const parks = [];
   for (const [k, f, ni] of D.areas) {
@@ -986,9 +1174,9 @@ function build(D) {
     if (k === 'park' || k === 'wood') parks.push({ P, name: ni >= 0 ? N[ni] : '' });
   }
   // roads: pavements first, then carriageways, then paths, then markings
-  const PAVE = C(0xcdc9bf), ASPH = C(0x55575c), SERV = C(0x6c6d70), PED = C(0xd8d0bf), FOOT = C(0xd2c6a6), LINE = C(0xf2f0e6);
+  const PAVE = C(0xe6e3dc), ASPH = C(0x55575c), SERV = C(0x6c6d70), PED = C(0xd8d0bf), FOOT = C(0xd2c6a6), LINE = C(0xf2f0e6);
   const roads = D.roads.map(([kind, w, ni, f, hw]) => ({ kind, w, name: ni >= 0 ? N[ni] : '', P: pts(f), hw }));
-  for (const r of roads) if (r.kind === 0) { const pw = r.w + (SHOP_STREETS.has(r.name) ? 10 : 4.4); ribbon(flatB, r.P, pw, 0.05, PAVE); for (const p of [r.P[0], r.P[r.P.length - 1]]) disc(flatB, p[0], p[1], pw / 2, 0.05, PAVE); }
+  for (const r of roads) if (r.kind === 0) { const pw = r.w + (SHOP_STREETS.has(r.name) ? 10 : 4.4); ribbon(paveB, r.P, pw, 0.05, PAVE); for (const p of [r.P[0], r.P[r.P.length - 1]]) disc(paveB, p[0], p[1], pw / 2, 0.05, PAVE); }
   for (const r of roads) {
     if (r.kind === 3) continue;
     const col = r.kind === 0 ? ASPH : r.kind === 1 ? SERV : PED, y = r.kind === 0 ? 0.08 : r.kind === 1 ? 0.07 : 0.065;
@@ -1006,7 +1194,7 @@ function build(D) {
   }
   for (const r of roads) {
     r.P.forEach((p) => grow(p[0], p[1]));
-    if (r.kind === 0 && r.w >= 9) { // dashed centre line
+    if (r.kind === 0 && r.w >= 5.5) { // dashed centre line
       for (let i = 0; i < r.P.length - 1; i++) {
         const [ax, az] = r.P[i], [bx, bz] = r.P[i + 1]; const L = Math.hypot(bx - ax, bz - az);
         for (let s = 2; s < L - 3; s += 9) {
@@ -1034,6 +1222,8 @@ function build(D) {
   if (wallB.p.length) { const vi = new THREE.Mesh(wallB.geo(), new THREE.MeshLambertMaterial({ vertexColors: true, map: K.plainRed, side: THREE.DoubleSide })); vi.castShadow = vi.receiveShadow = true; scene.add(vi); }
   const flat = new THREE.Mesh(flatB.geo(), new THREE.MeshLambertMaterial({ vertexColors: true, map: K.noise, side: THREE.DoubleSide }));
   flat.receiveShadow = true; scene.add(flat);
+  const pave = new THREE.Mesh(paveB.geo(), new THREE.MeshLambertMaterial({ vertexColors: true, map: K.slabs, side: THREE.DoubleSide }));
+  pave.receiveShadow = true; scene.add(pave);
 
   // buildings: typed Camberwell terraces, shops, estates, institutions
   buildBuildings(W, D, N, grow);
@@ -1066,6 +1256,7 @@ function build(D) {
   const lobes = [[0, 4.4, 0, 2.2], [1.3, 4.0, 0.6, 1.6], [-1.1, 4.9, -0.7, 1.7], [0.3, 5.6, 0.9, 1.3]].map(([x, y, z, r]) => { const g = new THREE.BoxGeometry(r * 1.75, r * 1.45, r * 1.75); g.rotateY(x * 0.7); g.translate(x, y, z); return g.toNonIndexed ? (g.index ? g.toNonIndexed() : g) : g; });
   const crownG = new THREE.BufferGeometry();
   for (const att of ['position', 'normal']) { const arrs = lobes.map((g) => g.attributes[att].array); const out = new Float32Array(arrs.reduce((n, x) => n + x.length, 0)); let o = 0; for (const x of arrs) { out.set(x, o); o += x.length; } crownG.setAttribute(att, new THREE.BufferAttribute(out, 3)); }
+  W.treeGrid = new Grid(12);
   const trunks = new THREE.InstancedMesh(trunkG, lam(0x6b4f3a), T.length);
   const crowns = new THREE.InstancedMesh(crownG, new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), T.length);
   const M = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), ps = new THREE.Vector3(), tc = new THREE.Color();
@@ -1073,15 +1264,51 @@ function build(D) {
     const s = 0.75 + rnd() * 0.6;
     q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rnd() * 6);
     M.compose(ps.set(x, 0, z), q, sc.set(s, s * (0.9 + rnd() * 0.3), s)); trunks.setMatrixAt(i, M); crowns.setMatrixAt(i, M);
-    crowns.setColorAt(i, tc.setHSL(0.24 + rnd() * 0.08, 0.42 + rnd() * 0.15, 0.3 + rnd() * 0.1));
+    // late-autumn London: olive greens, ochres, rusts, a few nearly bare
+    const k = rnd();
+    if (k < 0.35) crowns.setColorAt(i, tc.setHSL(0.17 + rnd() * 0.07, 0.38 + rnd() * 0.15, 0.3 + rnd() * 0.08));
+    else if (k < 0.75) crowns.setColorAt(i, tc.setHSL(0.08 + rnd() * 0.06, 0.55 + rnd() * 0.2, 0.36 + rnd() * 0.1));
+    else if (k < 0.9) crowns.setColorAt(i, tc.setHSL(0.04 + rnd() * 0.03, 0.5 + rnd() * 0.15, 0.3 + rnd() * 0.06));
+    else { crowns.setColorAt(i, tc.setHSL(0.07, 0.18, 0.24)); M.compose(ps.set(x, 0, z), q, sc.set(s * 0.8, s * 0.7, s * 0.8)); crowns.setMatrixAt(i, M); }
     W.wallGrid.addBox(x - 0.4, z - 0.4, x + 0.4, z + 0.4, [x, z, x, z]); // trunk collides
+    W.treeGrid.addBox(x - 3, z - 3, x + 3, z + 3, [x, z, s]);
   });
   for (const m of [trunks, crowns]) { m.castShadow = true; m.receiveShadow = true; scene.add(m); }
+  // fallen leaves on pavements, roads and grass around each tree
+  const LEAVES = Math.min(T.length * 14, 50000);
+  const leafG = new THREE.PlaneGeometry(0.3, 0.22); leafG.rotateX(-Math.PI / 2);
+  const leaves = new THREE.InstancedMesh(leafG, new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide }), LEAVES);
+  for (let i = 0; i < LEAVES; i++) {
+    const [tx, tz] = T[i % T.length], a = rnd() * 6.283, r = Math.sqrt(rnd()) * 5.5;
+    q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rnd() * 6.283);
+    M.compose(ps.set(tx + Math.cos(a) * r, 0.118 + rnd() * 0.004, tz + Math.sin(a) * r), q, sc.set(1, 1, 1)); leaves.setMatrixAt(i, M);
+    leaves.setColorAt(i, tc.setHSL(0.05 + rnd() * 0.08, 0.55 + rnd() * 0.3, 0.3 + rnd() * 0.2));
+  }
+  leaves.receiveShadow = true; scene.add(leaves);
 
   // POIs and named places
   W.pois = D.pois.map(([name, kind, x, z]) => ({ name, kind, x, z }));
   for (const pk of parks) if (pk.name) { let x = 0, z = 0; pk.P.forEach((p) => { x += p[0]; z += p[1]; }); W.pois.push({ name: pk.name, kind: 'park', x: x / pk.P.length, z: z / pk.P.length }); }
   for (const b of W.polys) if (b.name) W.pois.push({ name: b.name, kind: 'building', x: b.cx, z: b.cz });
+  {
+    const wallB = new Buf(true), railP = new Buf(true), CAP = new THREE.Color(0xc9c2b3), capB = new Buf(false), Wc = new THREE.Color(1, 1, 1);
+    for (const pk of parks) {
+      if (!pk.name) continue;
+      const P = pk.P; let A = 0; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; A += a[0] * b[1] - b[0] * a[1]; }
+      if (Math.abs(A) / 2 < 1500) continue;
+      const sg = A > 0 ? 1 : -1;
+      for (let i = 0; i < P.length; i++) {
+        const a = P[i], b = P[(i + 1) % P.length], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz); if (L < 0.5) continue;
+        const nx = (dz / L) * sg, nz = (-dx / L) * sg, mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
+        if (W.insideBuilding(mx, mz)) continue;
+        vquad(wallB, a, b, 0, 0.5, nx, nz, Wc, 0, L / 7.2, 0, 0.5 / 3.1);
+        vquad(capB, a, b, 0.5, 0.56, nx, nz, CAP, 0, 0, 0, 0, 0.04);
+        vquad(railP, a, b, 0.5, 1.9, nx, nz, Wc, 0, L / 0.5, 0, 1);
+      }
+    }
+    const meshes = [[wallB, new THREE.MeshLambertMaterial({ map: K.plainRed, vertexColors: true, side: THREE.DoubleSide })], [capB, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })], [railP, new THREE.MeshLambertMaterial({ map: K.railing, vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.5 })]];
+    for (const [bf, mt] of meshes) if (bf.p.length) { const m = new THREE.Mesh(bf.geo(), mt); m.castShadow = true; m.receiveShadow = true; scene.add(m); }
+  }
   W.roads = roads; W.parks = parks; W.routes = D.routes.map(([ni, f]) => ({ name: N[ni], P: pts(f) }));
   return W;
 
@@ -1326,7 +1553,7 @@ function buildCarGrid(W, roads) {
   };
 }
 function buildParkedCars(W, roads) {
-  const spots = [];
+  const spots = [], hangars = [];
   roads.forEach((r, ri) => {
     if (r.kind !== 0 || !['residential', 'unclassified', 'living_street'].includes(r.hw) || r.P.length < 2) return;
     const cum = pathLen(r.P), L = cum[cum.length - 1]; if (L < 30) return;
@@ -1338,6 +1565,7 @@ function buildParkedCars(W, roads) {
         if (rnd() < 0.3) continue;
         const off = r.w / 2 - 1.05, px = x + dz * off * side, pz = z - dx * off * side;
         if (W.onCarriageway(px, pz, 1.2, ri) || W.insideBuilding(px, pz)) continue;
+        if (rnd() < 0.035) { hangars.push([px, pz, Math.atan2(dx * side, dz * side)]); continue; }
         spots.push([px, pz, Math.atan2(dx * side, dz * side), CAR_COLS[Math.floor(rnd() * CAR_COLS.length)]]);
       }
     });
@@ -1360,6 +1588,29 @@ function buildParkedCars(W, roads) {
   });
   for (const m of [bodies, cabs, wheels]) { m.castShadow = true; m.receiveShadow = true; scene.add(m); }
   W.parked = spots.length;
+  // Lambeth/Southwark-style bike hangars: a curved green steel shell in a parking bay
+  const hgG = new THREE.CylinderGeometry(1.05, 1.05, 2.5, 10, 1, false, 0, Math.PI); hgG.rotateZ(Math.PI / 2); hgG.rotateY(Math.PI / 2); hgG.translate(0, 0.1, 0);
+  const endG = new THREE.CircleGeometry(1.05, 10, 0, Math.PI); endG.translate(0, 0.1, 0);
+  const hg = new THREE.InstancedMesh(hgG, new THREE.MeshLambertMaterial({ color: 0x2e4a37, side: THREE.DoubleSide }), hangars.length);
+  hangars.forEach(([x, z, a], i) => {
+    q.setFromAxisAngle(Y, a); M.compose(p.set(x, 0, z), q, s1); hg.setMatrixAt(i, M);
+    const fx = Math.sin(a), fz = Math.cos(a), rx = fz, rz = -fx, C = [[1.05, 1.25], [1.05, -1.25], [-1.05, -1.25], [-1.05, 1.25]].map(([u, v]) => [x + rx * u + fx * v, z + rz * u + fz * v]);
+    for (let k = 0; k < 4; k++) { const A = C[k], B = C[(k + 1) % 4]; W.wallGrid.addBox(Math.min(A[0], B[0]) - 1, Math.min(A[1], B[1]) - 1, Math.max(A[0], B[0]) + 1, Math.max(A[1], B[1]) + 1, [A[0], A[1], B[0], B[1]]); }
+  });
+  hg.castShadow = true; hg.receiveShadow = true; scene.add(hg);
+  // black litter bins along the pavements
+  const bins = [];
+  roads.forEach((r) => {
+    if (r.kind !== 0 || !r.name) return;
+    walkPath(r.P, 70, (x, z, dx, dz) => {
+      const side = rnd() < 0.5 ? -1 : 1, off = r.w / 2 + 1.7, bx = x + dz * off * side, bz = z - dx * off * side;
+      if (!W.onCarriageway(bx, bz, 0.4) && !W.insideBuilding(bx, bz)) bins.push([bx, bz]);
+    });
+  });
+  const binG = new THREE.CylinderGeometry(0.3, 0.3, 1.0, 8); binG.translate(0, 0.5, 0);
+  const binM = new THREE.InstancedMesh(binG, lam(0x18191b), bins.length);
+  bins.forEach(([x, z], i) => { M.compose(p.set(x, 0, z), q.identity(), s1); binM.setMatrixAt(i, M); W.wallGrid.addBox(x - 0.4, z - 0.4, x + 0.4, z + 0.4, [x, z, x, z]); });
+  binM.castShadow = true; scene.add(binM);
 }
 
 // ---------- physical contact with people and vehicles ----------
@@ -1589,8 +1840,9 @@ function frame(now) {
   const blockedAt = (yaw, pitch, dist) => {
     const cp = Math.cos(pitch), dx = Math.sin(yaw) * cp * dist, dy = Math.sin(pitch) * dist, dz = Math.cos(yaw) * cp * dist;
     for (let s = 0.8; s < dist; s += 0.7) {
-      const t = s / dist, b = world.buildingAt(ox + dx * t, oz + dz * t);
-      if (b && oy + dy * t < b.h + 0.4) return s;
+      const t = s / dist, px = ox + dx * t, pz = oz + dz * t, py = oy + dy * t, b = world.buildingAt(px, pz);
+      if (b && py < b.h + 0.4) return s;
+      if (s > 2) for (const [tx, tz, sc] of world.treeGrid.near(px, pz)) if (py > 2.4 * sc && py < 7 * sc && Math.hypot(px - tx, pz - tz) < 2.3 * sc) return s;
     }
     return -1;
   };

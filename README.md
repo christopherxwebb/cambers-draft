@@ -22,7 +22,7 @@ names all come from OpenStreetMap.
 | `public/index.html` | The whole game (three.js from a CDN, no build step) |
 | `public/camberwell.json` | Compact map data generated from OSM |
 | `tools/build-map.mjs` | Converts an Overpass dump into `camberwell.json` |
-| `tools/kit.js`, `tools/game.js` | Readable copies of the building kit and the delivery/traffic code inlined in `index.html` |
+| `public/tex/` | Photo facades (kept out of git; add your own photos here) |
 | `raw/camberwell-osm.json` | The raw Overpass dump the map was built from |
 
 ## Rebuilding the map
