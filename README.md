@@ -16,8 +16,13 @@ names all come from OpenStreetMap.
 - **Places:** jump to landmarks such as Camberwell Green, Brunswick Park or
   Denmark Hill station.
 
-Pedestrians and dogs stay around you and run from the aliens; they can't be hurt.
-Defeated aliens are rigid bodies in a cannon.js physics world.
+Pedestrians and dogs stay around you and run from the aliens. You *can* hit adult
+pedestrians, but every hit raises your wanted level (up to five stars) and the
+Met sends officers after you; stars fade if you behave. Children and dogs can't
+be hurt. Everyone knocked down becomes a six-part ragdoll (cannon.js).
+
+The default look is a PC-98-style post-process: a fixed 48-colour palette,
+2x2 checker dithering between palette pairs, violet shadows and navy outlines.
 
 ## Layout
 
@@ -26,7 +31,6 @@ Defeated aliens are rigid bodies in a cannon.js physics world.
 | `public/index.html` | The whole game (three.js from a CDN, no build step) |
 | `public/camberwell.json` | Compact map data generated from OSM |
 | `tools/build-map.mjs` | Converts an Overpass dump into `camberwell.json` |
-| `public/tex/` | Photo facades (kept out of git; add your own photos here) |
 | `raw/camberwell-osm.json` | The raw Overpass dump the map was built from |
 
 ## Rebuilding the map

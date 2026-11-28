@@ -43,6 +43,9 @@ button.chip:focus-visible, .sheet button:focus-visible, #start:focus-visible { o
 #hpFill { height: 100%; width: 100%; background: #6fd04f; transition: width .15s; }
 #hpFill.low { background: #e5483a; }
 #waveText { font-size: 14px; font-weight: 700; }
+.stars { color: #ffd23f; font-size: 18px; letter-spacing: 2px; }
+.stars.flash { animation: starflash .9s steps(2) 3; }
+@keyframes starflash { 50% { color: #fff; background: #d8382a; } }
 #fireBtn { position: fixed; z-index: 7; right: max(18px, env(safe-area-inset-right, 0px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 40px); width: 92px; height: 92px; border-radius: 50%; border: 3px solid var(--cream); background: rgba(211,39,27,.85); color: #fff; font: 700 18px var(--display); touch-action: none; box-shadow: 0 6px 18px rgba(0,0,0,.35); }
 #fireBtn:active { transform: scale(.94); }
 #hurt { inset: 0; }
@@ -91,6 +94,7 @@ button.chip:focus-visible, .sheet button:focus-visible, #start:focus-visible { o
 <div id="sign" class="hud off" aria-live="polite"><div class="road" id="road">Camberwell</div><div class="pc">London <b>SE5</b></div></div>
 <div id="right" class="hud">
   <canvas id="mini" width="236" height="236" aria-label="Minimap"></canvas>
+  <div class="chip stars" id="stars" hidden>☆☆☆☆☆</div>
   <div class="chip" id="killChip">Aliens down <span id="kills">0</span></div>
   <button class="chip" id="weaponBtn" type="button"><span id="weaponName">Blaster</span> ⇄</button>
   <button class="chip" id="placesBtn" type="button">Places</button>
@@ -103,7 +107,7 @@ button.chip:focus-visible, .sheet button:focus-visible, #start:focus-visible { o
 <button id="fireBtn" type="button" aria-label="Attack">FIRE</button>
 <div id="hurt" class="hud"></div>
 <div id="dead" hidden>
-  <div class="card"><h2>Overrun</h2><p id="deadText"></p><button id="retry" type="button">Defend SE5 again</button></div>
+  <div class="card"><h2 id="deadTitle">Overrun</h2><p id="deadText"></p><button id="retry" type="button">Defend SE5 again</button></div>
 </div>
 <div id="near" class="hud"></div>
 <div id="toast" class="hud"></div>
@@ -514,8 +518,8 @@ function tri3(buf, A, B, Cc, n, col, uv) {
 // porticos up steep steps with black railings, white-painted basements behind low white walls.
 const ITALIANATE_STREETS = new Set(['Brunswick Park', 'Benhill Road', 'Brunswick Villas', 'Vestry Road', 'Grove Park', 'Lyndhurst Way', 'Lyndhurst Grove', 'Bushey Hill Road', 'Talfourd Road', 'Kemerton Road', 'Ivanhoe Road']);
 // The green-door house photographed on Brunswick Park (east end of the north terrace).
-// The terrace on Brunswick Park facing the park (Nos. 21-22 at the Benhill Road end), clad in photo variants.
-const PHOTO_TERRACE = { road: 'Brunswick Park', box: [395, -102, 545, -75], tex: ['tex/bp-0.jpg', 'tex/bp-1.jpg', 'tex/bp-2.jpg', 'tex/bp-3.jpg', 'tex/bp-4.jpg'], h: 10.8 };
+// The terrace on Brunswick Park facing the park (Nos. 21-22 at the Benhill Road end), modelled from photos.
+const PHOTO_TERRACE = { road: 'Brunswick Park', box: [395, -102, 545, -75], h: 10.8 };
 
 function makeHouseKit(K) {
   const T = (draw) => { const [c, g] = canvas(512, 256); draw(g); return toTex(c); };
@@ -541,13 +545,13 @@ function makeHouseKit(K) {
     for (let x = 4; x < 512; x += 22) { g.fillStyle = '#a88f68'; g.fillRect(x, 10, 12, 18); g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(x, 28, 12, 4); }
     for (let bay = 0; bay < 2; bay++) archSash(g, bay * 256 + 128, 80, 74, 136, (bay + 2) % 4);
   });
-  K.ital_ground = T((g) => {
+  const italGround = (doorCol) => T((g) => {
     brickWall(g, 0, 0, 512, 256, [190, 166, 118], { grey: 0.35, burnt: 0.05 });
     // door bay: panelled front door, rectangular fanlight, stucco architrave
     const dx = 150;
     g.fillStyle = '#f4f1ea'; g.fillRect(dx - 52, 24, 104, 232);
     g.fillStyle = '#26303a'; g.fillRect(dx - 36, 40, 72, 30);
-    g.fillStyle = '#1f4f3e'; g.fillRect(dx - 36, 76, 72, 180);
+    g.fillStyle = doorCol; g.fillRect(dx - 36, 76, 72, 180);
     g.fillStyle = 'rgba(255,255,255,.1)'; for (let j = 0; j < 3; j++) { g.fillRect(dx - 28, 86 + j * 56, 24, 44); g.fillRect(dx + 4, 86 + j * 56, 24, 44); }
     g.fillStyle = '#d0aa45'; g.fillRect(dx - 8, 150, 16, 4); g.beginPath(); g.arc(dx + 24, 160, 3, 0, 7); g.fill();
     // window bay: herringbone tympanum in a brick relieving arch over a wide tripartite sash
@@ -563,6 +567,7 @@ function makeHouseKit(K) {
     g.fillStyle = '#f4f1ea'; g.fillRect(wx - ww / 2, 148, ww, 6); g.fillRect(wx - ww / 6 - 2, 88, 5, 126); g.fillRect(wx + ww / 6 - 2, 88, 5, 126);
     g.fillStyle = '#ebe7dc'; g.fillRect(wx - ww / 2 - 18, 220, ww + 36, 10);
   });
+  ['#1f4f3e', '#1e2d55', '#17181b', '#7a1f22', '#2456a6'].forEach((c, i) => { K['ital_ground_' + i] = italGround(c); });
   K.basement = T((g) => {
     // white-painted brick lower ground floor with two small sashes
     brickWall(g, 0, 0, 512, 256, [236, 233, 226], { vary: 0.03, mortar: '#d9d5cb', course: 6 });
@@ -693,14 +698,14 @@ function buildBuildings(W, D, N, grow) {
     b.parapet = b.type === 'georgian' || b.type === 'shop';
     if ((b.type === 'victorian' || b.type === 'georgian') && b.front) {
       const hs = hashStr(blockKey + 'style');
-      if (ITALIANATE_STREETS.has(street) || hs < 0.22) { b.type = 'italianate'; b.upper = 'stock'; b.parapet = false; }
+      if (ITALIANATE_STREETS.has(street) || hs < 0.22) { b.type = 'italianate'; b.upper = 'stock'; b.parapet = false; b.doorVar = Math.floor(hashStr(b.cx + 'door') * 5); }
       else if (b.type === 'victorian' && hs > 0.84 && b.area < 260) { b.type = 'gothic'; b.upper = hs > 0.92 ? 'red' : 'stock2'; b.door = b.upper === 'red' ? 'door_red' : 'door_stock'; }
     }
     const PT = PHOTO_TERRACE;
     if (b.front && b.front.road === PT.road && b.cx > PT.box[0] && b.cx < PT.box[2] && b.cz > PT.box[1] && b.cz < PT.box[3]) {
       b.type = 'italianate'; b.upper = 'stock'; b.parapet = false; b.h = PT.h;
-      // the photographed house (green door) sits at the Benhill Road end; neighbours get altered copies
-      b.photo = b.cx < PT.box[0] + 14 ? PT.tex[0] : PT.tex[1 + Math.floor(hashStr(b.cx + ':' + b.cz) * (PT.tex.length - 1))];
+      // Nos. 21-22 (green door) at the Benhill Road end; neighbours vary their door colours
+      b.doorVar = b.cx < PT.box[0] + 14 ? 0 : Math.floor(hashStr(b.cx + ':' + b.cz) * 5);
     }
   }
 
@@ -715,7 +720,7 @@ function buildBuildings(W, D, N, grow) {
     const units = Math.max(1, Math.round(len / 6));
     const bTop = 1.3, gTopI = Math.min(4.6, hh - 2.6);
     vquad(B(front ? 'basement' : 'plain'), a, c, 0, bTop, nx, nz, col, 0, front ? units : len / 7.2, 0, front ? 1 : bTop / 3.1);
-    vquad(B(front ? 'ital_ground' : 'ital_upper'), a, c, bTop, gTopI, nx, nz, col, 0, front ? units : nb / 2, 0, 1);
+    vquad(B(front ? 'ital_ground_' + (b.doorVar ?? 0) : 'ital_upper'), a, c, bTop, gTopI, nx, nz, col, 0, front ? units : nb / 2, 0, 1);
     const topStart = hh - gTopI < 4.5 ? gTopI : hh - 3.2;
     if (topStart > gTopI + 0.3) vquad(B('ital_upper'), a, c, gTopI, topStart, nx, nz, col, 0, nb / 2, 0, Math.max(1, Math.round((topStart - gTopI) / FLOOR)));
     vquad(B('ital_top'), a, c, topStart, hh, nx, nz, col, 0, nb / 2, 0, 1);
@@ -1031,50 +1036,75 @@ function streetNearest(W, x, z) {
 
 // ---------- characters ----------
 const charGeo = {
-  body: new THREE.BoxGeometry(0.56, 0.7, 0.34),
-  head: new THREE.BoxGeometry(0.48, 0.48, 0.46),
+  torso: new THREE.BoxGeometry(0.54, 0.66, 0.32),
+  head: new THREE.BoxGeometry(0.46, 0.46, 0.44),
   eye: new THREE.BoxGeometry(0.08, 0.1, 0.02),
-  limb: new THREE.BoxGeometry(0.2, 0.56, 0.22),
-  hair: new THREE.BoxGeometry(0.52, 0.16, 0.5),
-  hairBack: new THREE.BoxGeometry(0.52, 0.3, 0.1),
-  shoe: new THREE.BoxGeometry(0.22, 0.12, 0.32),
+  thigh: new THREE.BoxGeometry(0.2, 0.33, 0.22),
+  shin: new THREE.BoxGeometry(0.18, 0.32, 0.2),
+  upper: new THREE.BoxGeometry(0.17, 0.3, 0.19),
+  fore: new THREE.BoxGeometry(0.15, 0.27, 0.17),
+  hand: new THREE.BoxGeometry(0.13, 0.12, 0.13),
+  hair: new THREE.BoxGeometry(0.5, 0.15, 0.48),
+  hairBack: new THREE.BoxGeometry(0.5, 0.3, 0.1),
+  shoe: new THREE.BoxGeometry(0.2, 0.11, 0.3),
 };
 const matCache = new Map();
 const lam = (hex) => { if (!matCache.has(hex)) matCache.set(hex, new THREE.MeshLambertMaterial({ color: hex })); return matCache.get(hex); };
+// Rig: hips → torso, head, legs (hip → thigh, knee → shin, shoe), arms (shoulder → upper, elbow → forearm, hand)
 function makeChar(p) {
   const root = new THREE.Group();
-  const hips = new THREE.Group(); hips.position.y = 0.62; root.add(hips);
-  const body = new THREE.Mesh(charGeo.body, lam(p.top)); body.position.y = 0.4; hips.add(body);
-  const head = new THREE.Group(); head.position.y = 1.0; hips.add(head);
+  const hips = new THREE.Group(); hips.position.y = 0.66; root.add(hips);
+  const torso = new THREE.Mesh(charGeo.torso, lam(p.top)); torso.position.y = 0.38; hips.add(torso);
+  const head = new THREE.Group(); head.position.y = 0.97; hips.add(head);
   head.add(new THREE.Mesh(charGeo.head, lam(p.skin)));
   const hair = new THREE.Mesh(charGeo.hair, lam(p.hair)); hair.position.set(0, 0.22, -0.01); head.add(hair);
-  const hairB = new THREE.Mesh(charGeo.hairBack, lam(p.hair)); hairB.position.set(0, 0.06, -0.22); head.add(hairB);
-  for (const s of [-1, 1]) { const e = new THREE.Mesh(charGeo.eye, lam(0x141414)); e.position.set(s * 0.11, 0.02, 0.235); head.add(e); }
-  const legs = [], arms = [];
-  for (const s of [-1, 1]) {
-    const hip = new THREE.Group(); hip.position.set(s * 0.15, 0.08, 0); hips.add(hip);
-    const leg = new THREE.Mesh(charGeo.limb, lam(p.legs)); leg.position.y = -0.3; hip.add(leg);
-    const shoe = new THREE.Mesh(charGeo.shoe, lam(p.shoe)); shoe.position.set(0, -0.6, 0.04); hip.add(shoe);
-    legs.push(hip);
-    const sh = new THREE.Group(); sh.position.set(s * 0.38, 0.72, 0); hips.add(sh);
-    const arm = new THREE.Mesh(charGeo.limb, lam(p.top)); arm.position.y = -0.26; arm.scale.set(0.9, 0.95, 0.9); sh.add(arm);
-    sh.rotation.z = s * 0.05;
-    arms.push(sh);
+  const hairB = new THREE.Mesh(charGeo.hairBack, lam(p.hair)); hairB.position.set(0, 0.06, -0.21); head.add(hairB);
+  for (const sd of [-1, 1]) { const e = new THREE.Mesh(charGeo.eye, lam(0x141414)); e.position.set(sd * 0.11, 0.02, 0.225); head.add(e); }
+  const legs = [], knees = [], arms = [], elbows = [], hands = [];
+  for (const sd of [-1, 1]) {
+    const hip = new THREE.Group(); hip.position.set(sd * 0.14, 0.02, 0); hips.add(hip);
+    const th = new THREE.Mesh(charGeo.thigh, lam(p.legs)); th.position.y = -0.16; hip.add(th);
+    const knee = new THREE.Group(); knee.position.y = -0.32; hip.add(knee);
+    const sh = new THREE.Mesh(charGeo.shin, lam(p.legs)); sh.position.y = -0.16; knee.add(sh);
+    const shoe = new THREE.Mesh(charGeo.shoe, lam(p.shoe)); shoe.position.set(0, -0.33, 0.04); knee.add(shoe);
+    legs.push(hip); knees.push(knee);
+    const shoulder = new THREE.Group(); shoulder.position.set(sd * 0.36, 0.66, 0); hips.add(shoulder);
+    const up = new THREE.Mesh(charGeo.upper, lam(p.top)); up.position.y = -0.14; shoulder.add(up);
+    const elbow = new THREE.Group(); elbow.position.y = -0.29; shoulder.add(elbow);
+    const fo = new THREE.Mesh(charGeo.fore, lam(p.sleeve ?? p.top)); fo.position.y = -0.13; elbow.add(fo);
+    const hand = new THREE.Group(); hand.position.y = -0.29; elbow.add(hand);
+    hand.add(new THREE.Mesh(charGeo.hand, lam(p.skin)));
+    arms.push(shoulder); elbows.push(elbow); hands.push(hand);
   }
   root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-  root.userData = { hips, head, legs, arms, phase: Math.random() * 6 };
+  root.userData = { hips, torso, head, legs, knees, arms, elbows, hands, phase: Math.random() * 6, t: Math.random() * 9, lean: 0, roll: 0 };
   return root;
 }
-function animChar(ch, speed, dt) {
-  const u = ch.userData;
-  const amp = clamp(speed / 3, 0, 1.1);
-  u.phase += dt * (3 + Math.min(speed, 9) * 1.6);
-  const s = Math.sin(u.phase);
-  u.legs[0].rotation.x = s * 0.7 * amp; u.legs[1].rotation.x = -s * 0.7 * amp;
-  u.arms[0].rotation.x = -s * 0.6 * amp; u.arms[1].rotation.x = s * 0.6 * amp;
-  u.hips.position.y = 0.62 + Math.abs(Math.cos(u.phase)) * 0.06 * amp;
-  u.hips.rotation.x = speed > 8 ? 0.22 : 0.05 * amp;
-  if (amp < 0.05) { u.head.rotation.y = Math.sin(performance.now() / 1400 + u.phase) * 0.25; } else u.head.rotation.y *= 0.9;
+// Gait is driven by distance travelled (no foot sliding): knees fold on the swing, elbows bend
+// harder when running, hips twist against the shoulders, the body leans into speed and turns.
+function animChar(ch, speed, dt, turn = 0) {
+  const u = ch.userData; if (!u.knees) return;
+  const amp = clamp(speed / 2.2, 0, 1), run = clamp((speed - 3.2) / 4, 0, 1);
+  const stride = 1.05 + run * 1.1;
+  u.phase += dt * (speed > 0.05 ? (speed / stride) * Math.PI : 0);
+  u.t += dt;
+  const ph = u.phase, k = 1 - Math.exp(-dt * 12);
+  for (let i = 0; i < 2; i++) {
+    const q = ph + i * Math.PI, sn = Math.sin(q), cs = Math.cos(q);
+    u.legs[i].rotation.x = lerp(u.legs[i].rotation.x, -sn * (0.5 + 0.45 * run) * amp, k);
+    u.knees[i].rotation.x = lerp(u.knees[i].rotation.x, (0.08 + (0.55 + 1.0 * run) * Math.max(0, cs)) * amp, k);
+    u.arms[i].rotation.x = lerp(u.arms[i].rotation.x, sn * (0.42 + 0.55 * run) * amp + (1 - amp) * Math.sin(u.t * 1.3 + i) * 0.03, k);
+    u.arms[i].rotation.z = lerp(u.arms[i].rotation.z, (i ? -1 : 1) * (0.05 + 0.12 * run * amp), k);
+    u.elbows[i].rotation.x = lerp(u.elbows[i].rotation.x, -(0.12 + 0.25 * amp + 1.05 * run * amp) + (run * amp) * Math.max(0, -sn) * 0.3, k);
+  }
+  const bob = (Math.abs(Math.cos(ph)) - 0.5) * (0.035 + 0.06 * run) * amp;
+  u.hips.position.y = 0.66 + bob + (1 - amp) * Math.sin(u.t * 2.1) * 0.006;
+  u.lean = lerp(u.lean, (0.03 + 0.24 * run) * amp, 1 - Math.exp(-dt * 6));
+  u.roll = lerp(u.roll, clamp(-turn * 0.05, -0.22, 0.22) * amp, 1 - Math.exp(-dt * 8));
+  u.hips.rotation.set(u.lean, Math.sin(ph) * 0.1 * amp, u.roll);
+  u.torso.rotation.y = -Math.sin(ph) * 0.16 * amp;
+  u.head.rotation.x = -u.lean * 0.7;
+  u.head.rotation.y = amp < 0.1 ? Math.sin(u.t * 0.6) * 0.35 : u.head.rotation.y * 0.9;
 }
 const PALETTE = {
   top: [0x2f6db5, 0xe0a72e, 0x3c8c5a, 0xd25b3c, 0x7c4fa3, 0x2b2b30, 0xe9e2d0, 0xc93f6b, 0x1f8a8a],
@@ -1092,19 +1122,19 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 container.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
-const SKY = new THREE.Color(0xb7cbdc);
+const SKY = new THREE.Color(0xb4b8ee);
 scene.background = SKY;
 scene.fog = new THREE.Fog(SKY, 140, 620);
 const camera = new THREE.PerspectiveCamera(55, 1, 0.4, 1600); window.__cam = camera;
 const sky = new THREE.Mesh(new THREE.SphereGeometry(1400, 24, 12), new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, fog: false,
-  uniforms: { top: { value: new THREE.Color(0x6f9fcf) }, mid: { value: new THREE.Color(0xb7cbdc) }, bottom: { value: new THREE.Color(0xd9dfe0) } },
+  uniforms: { top: { value: new THREE.Color(0x2f30c0) }, mid: { value: new THREE.Color(0x6f78f0) }, bottom: { value: new THREE.Color(0xc4c8f4) } },
   vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-  fragmentShader: 'uniform vec3 top; uniform vec3 mid; uniform vec3 bottom; varying vec3 vP; void main(){ float h = vP.y; vec3 c = h > 0.0 ? mix(mid, top, pow(clamp(h*1.6,0.0,1.0),0.7)) : bottom; float cl = smoothstep(0.55,0.9, sin(vP.x*9.0+sin(vP.z*7.0))*0.5+0.5) * smoothstep(0.05,0.3,h) * 0.25; gl_FragColor = vec4(mix(c, vec3(1.0), cl), 1.0); }',
+  fragmentShader: 'uniform vec3 top; uniform vec3 mid; uniform vec3 bottom; varying vec3 vP; void main(){ float h = vP.y; vec3 c = h > 0.0 ? mix(mid, top, pow(clamp(h*1.6,0.0,1.0),0.7)) : bottom; float n = sin(vP.x*11.0+sin(vP.z*6.0)*2.0)*sin(vP.z*13.0+vP.x*3.0); float cl = smoothstep(0.35,0.55, n) * smoothstep(0.04,0.18,h) * (1.0 - smoothstep(0.35,0.6,h)) * 0.95; gl_FragColor = vec4(mix(c, vec3(1.0), cl), 1.0); }',
 }));
 sky.renderOrder = -1; scene.add(sky);
-scene.add(new THREE.HemisphereLight(0xdfe8f2, 0x6f6c5a, 0.62));
-const sun = new THREE.DirectionalLight(0xffeed6, 0.72);
+scene.add(new THREE.HemisphereLight(0xd4d8ff, 0x8a7aa8, 0.78));
+const sun = new THREE.DirectionalLight(0xfff0d4, 0.85);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 400 });
@@ -1115,21 +1145,30 @@ const SUN_DIR = new THREE.Vector3(-0.55, 1, 0.35).normalize();
 // ---------- pixel-art pipeline ----------
 // The scene renders into a small target; a post pass posterises colours with ordered (Bayer)
 // dithering and draws dark outlines where depth jumps; the browser then upscales with crisp pixels.
-const LOOKS = [{ name: 'Pixel', rows: 360, levels: 14, dither: 0.35 }, { name: 'Chunky', rows: 220, levels: 10, dither: 0.45 }, { name: 'Smooth', rows: 0 }];
+const LOOKS = [{ name: 'PC-98', rows: 400, mode: 1 }, { name: 'Pixel', rows: 360, levels: 14, dither: 0.35, mode: 0 }, { name: 'Smooth', rows: 0 }];
+// A 32-colour palette in the PC-98 manner: deep navies, violet-blue skies, lavender whites, warm brick and sunlit ochres.
+const PAL98 = ['#0b0b1e', '#1d1a3a', '#2e2b5c', '#3434c8', '#5a5af0', '#8a8cff', '#b9c0ff', '#f4f0ff', '#d8d4ec', '#a9a6c4', '#7e7b9e', '#56547a', '#1f4a3a', '#2f7a4a', '#5aa85a', '#9ad070', '#3a8a9a', '#7cc8c8', '#4a2a2a', '#7a3a2e', '#a85a3a', '#c8885a', '#e8b880', '#d8b830', '#f4e070', '#9a1a2a', '#d8382a', '#f07850', '#8a4a9a', '#c87ac8', '#f0b0d8', '#3e3a30',
+  // high-key neutrals: lavender greys, mint greys and warm paving tones
+  '#c8c4d8', '#e4e0f0', '#b0aac8', '#8e8aa8', '#6a6888', '#4a4868', '#cfe0d4', '#a8c8b8', '#7aa898', '#e8d8c0', '#d0b8a0', '#b89878', '#f8f8f0', '#9cb0e0', '#c0d0f0', '#5c78c8'].map((h) => new THREE.Color(h));
 let lookIx = clamp(store.get('look') ?? 0, 0, LOOKS.length - 1);
 const rt = new THREE.WebGLRenderTarget(4, 4, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
 rt.depthTexture = new THREE.DepthTexture(4, 4); rt.depthTexture.type = THREE.UnsignedIntType;
 const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 const post = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
   depthTest: false, depthWrite: false,
-  uniforms: { tColor: { value: rt.texture }, tDepth: { value: rt.depthTexture }, res: { value: new THREE.Vector2(4, 4) }, levels: { value: 14 }, dither: { value: 0.35 }, logFar: { value: Math.log2(1600 + 1) }, outline: { value: 1 } },
+  uniforms: { tColor: { value: rt.texture }, tDepth: { value: rt.depthTexture }, res: { value: new THREE.Vector2(4, 4) }, levels: { value: 14 }, dither: { value: 0.35 }, mode: { value: 1 }, pal: { value: PAL98 }, logFar: { value: Math.log2(1600 + 1) }, outline: { value: 1 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
   fragmentShader: `
-    uniform sampler2D tColor; uniform sampler2D tDepth; uniform vec2 res; uniform float levels; uniform float dither; uniform float logFar; uniform float outline;
+    uniform sampler2D tColor; uniform sampler2D tDepth; uniform vec2 res; uniform float levels; uniform float dither; uniform float logFar; uniform float outline; uniform float mode; uniform vec3 pal[48];
     varying vec2 vUv;
     float lin(vec2 uv){ return exp2(texture2D(tDepth, uv).r * logFar) - 1.0; }
     float b2(vec2 a){ a = floor(a); return fract(dot(a, vec2(0.5, a.y * 0.75))); }
     float bayer4(vec2 a){ return b2(0.5 * a) * 0.25 + b2(a); }
+    vec3 nearestPal(vec3 c){
+      vec3 best = pal[0]; float bd = 1e9;
+      for (int i = 0; i < 48; i++) { vec3 e = (pal[i] - c) * vec3(0.9, 1.2, 0.8); float d = dot(e, e); if (d < bd) { bd = d; best = pal[i]; } }
+      return best;
+    }
     void main(){
       vec2 px = 1.0 / res;
       vec3 c = texture2D(tColor, vUv).rgb;
@@ -1137,6 +1176,30 @@ const post = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMater
       float dn = max(max(lin(vUv + vec2(px.x, 0.0)), lin(vUv - vec2(px.x, 0.0))), max(lin(vUv + vec2(0.0, px.y)), lin(vUv - vec2(0.0, px.y))));
       float edge = outline * step(0.12, (dn - d) / max(d, 1.0)) * (1.0 - smoothstep(120.0, 260.0, d));
       float l = dot(c, vec3(0.299, 0.587, 0.114));
+      if (mode > 0.5) {
+        // creases from the second derivative of inverse depth, plus silhouettes
+        float i0 = 1.0 / max(d, 0.1);
+        float il = 1.0 / max(lin(vUv - vec2(px.x, 0.0)), 0.1), ir = 1.0 / max(lin(vUv + vec2(px.x, 0.0)), 0.1);
+        float iu = 1.0 / max(lin(vUv + vec2(0.0, px.y)), 0.1), idn = 1.0 / max(lin(vUv - vec2(0.0, px.y)), 0.1);
+        float crease = step(0.06, (abs(il + ir - 2.0 * i0) + abs(iu + idn - 2.0 * i0)) / i0) * (1.0 - smoothstep(40.0, 110.0, d));
+        float e2 = max(edge, crease * 0.85);
+        // punchy saturation, cool violet shadows, warm lights
+        // high-key grade: lift everything, tint shadows violet rather than crushing them
+        c = c * 1.18 + 0.05;
+        l = dot(c, vec3(0.299, 0.587, 0.114));
+        c = mix(vec3(l), c, 1.25);
+        c = mix(c * vec3(0.86, 0.86, 1.16) + vec3(0.03, 0.02, 0.08), c * vec3(1.04, 1.0, 0.95), smoothstep(0.2, 0.75, l));
+        c = clamp(c, 0.0, 1.0);
+        // two nearest palette colours, mixed with a 2x2 checker like hand-dithered PC-98 art
+        vec3 c1 = nearestPal(c), c2 = nearestPal(clamp(c + (c - c1) * 1.2, 0.0, 1.0)), ev = c2 - c1;
+        float t = dot(ev, ev) > 1e-5 ? clamp(dot(c - c1, ev) / dot(ev, ev), 0.0, 1.0) : 0.0;
+        vec2 q = mod(floor(gl_FragCoord.xy), 2.0);
+        float th = (mod(2.0 * q.x + 3.0 * q.y, 4.0) + 0.5) / 4.0;
+        c = t > th ? c2 : c1;
+        c = mix(c, pal[1], e2);
+        gl_FragColor = vec4(c, 1.0);
+        return;
+      }
       c = mix(vec3(l), c, 1.22);
       c = pow(c, vec3(0.96));
       float b = bayer4(gl_FragCoord.xy) - 0.5;
@@ -1152,7 +1215,7 @@ function resize() {
     const pr = Math.min(1, L.rows / h);
     renderer.setPixelRatio(pr); renderer.setSize(w, h, false);
     const bw = Math.max(1, Math.round(w * pr)), bh = Math.max(1, Math.round(h * pr));
-    rt.setSize(bw, bh); const U = post.material.uniforms; U.res.value.set(bw, bh); U.levels.value = L.levels; U.dither.value = L.dither;
+    rt.setSize(bw, bh); const U = post.material.uniforms; U.res.value.set(bw, bh); U.mode.value = L.mode; if (L.levels) { U.levels.value = L.levels; U.dither.value = L.dither; }
   } else { renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); renderer.setSize(w, h, false); }
   renderer.domElement.style.imageRendering = L.rows ? 'pixelated' : 'auto';
   camera.aspect = w / h; camera.updateProjectionMatrix();
@@ -1668,10 +1731,10 @@ function resolveContacts(dt) {
   [player.x, player.z] = collide(world, player.x, player.z);
 }
 function knockDown(mv) {
-  player.down = 1.8; player.speed = 0;
+  player.down = 2.4; player.speed = 0;
   const fx = Math.sin(mv.heading), fz = Math.cos(mv.heading), [lx] = toLocal(mv.mesh.position, mv.heading, player.x, player.z);
   const side = Math.sign(lx || 1);
-  player.vx = fx * mv.cur * 0.5 + fz * side * 4; player.vz = fz * mv.cur * 0.5 - fx * side * 4;
+  if (!player.rag) player.rag = ragdollify(player.mesh, [fx * mv.cur * 0.7 + fz * side * 3, 3 + mv.cur * 0.15, fz * mv.cur * 0.7 - fx * side * 3], true);
   hurt(mv.kind === 'bus' ? 35 : 25);
   toast(`<b>Hit by ${mv.kind === 'bus' ? 'the ' + mv.num + ' bus' : 'a car'}!</b>Look both ways, even in an invasion.`, 2400);
 }
@@ -1745,7 +1808,7 @@ function makeWeaponModels(hand) {
   const shotgun = new THREE.Group();
   const s1 = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.85), lam(0x4a3524)); s1.position.set(0, -0.05, 0.25); shotgun.add(s1);
   const s2 = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.5), lam(0x2a2d31)); s2.position.set(0, 0.04, 0.45); shotgun.add(s2);
-  for (const m of [sword, blaster, shotgun]) { m.position.y = -0.55; m.traverse((o) => { if (o.isMesh) o.castShadow = true; }); hand.add(m); }
+  for (const m of [sword, blaster, shotgun]) { m.position.y = -0.04; m.traverse((o) => { if (o.isMesh) o.castShadow = true; }); hand.add(m); }
   sword.rotation.x = -1.4; // blade points forward from the fist
   return [sword, blaster, shotgun];
 }
@@ -1805,13 +1868,12 @@ function hitAlien(al, dmg, dirx, dirz, knock) {
 function killAlien(al, dirx, dirz, knock) {
   combat.aliens.splice(combat.aliens.indexOf(al), 1);
   combat.kills++;
-  const u = al.mesh.userData; u.legs.forEach((l) => (l.rotation.x = 0.3)); u.arms.forEach((l) => (l.rotation.x = -2.6));
-  addPhysObj(al.mesh, [0.32, 0.82, 0.22], [al.x, 0.9, al.z], [dirx * knock * 1.2, 3 + knock * 0.4, dirz * knock * 1.2], [(rnd() - 0.5) * 8, (rnd() - 0.5) * 6, (rnd() - 0.5) * 8], 55, 7, 0.9);
+  ragdollify(al.mesh, [dirx * knock * 1.2, 3 + knock * 0.4, dirz * knock * 1.2]);
 }
 function nearestTarget(range, cone) {
   let best = null, bs = 1e9;
   const fx = Math.sin(player.face), fz = Math.cos(player.face);
-  for (const al of combat.aliens) {
+  for (const al of wanted.stars ? combat.aliens.concat(police) : combat.aliens) {
     if (al.y > 1) continue;
     const dx = al.x - player.x, dz = al.z - player.z, d = Math.hypot(dx, dz);
     if (d > range) continue;
@@ -1822,7 +1884,7 @@ function nearestTarget(range, cone) {
   return best;
 }
 function attack() {
-  if (combat.cd > 0 || player.down > 0 || combat.state === 'dead' || !started) return;
+  if (combat.cd > 0 || player.rag || combat.state === 'dead' || !started) return;
   const W = WEAPONS[combat.weapon];
   combat.cd = W.rate;
   const tgt = nearestTarget(W.melee ? 4 : 40, W.melee ? 1.4 : 0.9);
@@ -1835,6 +1897,10 @@ function attack() {
       if (al.y > 1 || d > W.range) continue;
       if (Math.acos(clamp((dx * fx + dz * fz) / (d || 1), -1, 1)) < W.arc) hitAlien(al, W.dmg, dx / (d || 1), dz / (d || 1), W.knock);
     }
+    const inArc = (x, z) => { const dx = x - player.x, dz = z - player.z, d = Math.hypot(dx, dz); return d < W.range && Math.acos(clamp((dx * fx + dz * fz) / (d || 1), -1, 1)) < W.arc ? [dx / (d || 1), dz / (d || 1)] : null; };
+    for (const of of [...police]) { const h = inArc(of.x, of.z); if (h) hitOfficer(of, W.dmg, h[0], h[1], W.knock); }
+    for (const mv of movers.filter((m) => m.kind === 'ped' && !m.child)) { const h = inArc(mv.mesh.position.x, mv.mesh.position.z); if (h) hitCivilian(mv, W.dmg, h[0], h[1], W.knock); }
+    for (const rd of ragdolls) { if (rd.keep) continue; const t = rd.parts[0].body.position, h = inArc(t.x, t.z); if (h) ragdollHit(rd, h[0], h[1], W.knock); }
     return;
   }
   combat.swing = 0.12;
@@ -1863,6 +1929,12 @@ function stepShots(dt) {
         const sp = Math.hypot(s.vx, s.vz) || 1; hitAlien(al, s.W.dmg, s.vx / sp, s.vz / sp, s.W.knock); hit = true; break;
       }
     }
+    // the same capsule test against police officers and adult pedestrians
+    const capsule = (ax, az, y0, r) => { const sx = nx - s.x, sz = nz - s.z, L = sx * sx + sz * sz, t = L ? clamp(((ax - s.x) * sx + (az - s.z) * sz) / L, 0, 1) : 0; const py = s.y + (ny - s.y) * t; return Math.hypot(s.x + sx * t - ax, s.z + sz * t - az) < r && py > y0 && py < y0 + 1.8; };
+    const sp = Math.hypot(s.vx, s.vz) || 1;
+    if (!hit) for (const of of police) if (capsule(of.x, of.z, 0, 0.5)) { hitOfficer(of, s.W.dmg, s.vx / sp, s.vz / sp, s.W.knock); hit = true; break; }
+    if (!hit) for (const mv of movers) if (mv.kind === 'ped' && !mv.child && capsule(mv.mesh.position.x, mv.mesh.position.z, 0, 0.45)) { hitCivilian(mv, s.W.dmg, s.vx / sp, s.vz / sp, s.W.knock); hit = true; break; }
+    if (!hit) for (const rd of ragdolls) { if (rd.keep) continue; const t = rd.parts[0].body.position; if (Math.hypot(t.x - nx, t.z - nz) < 0.6 && Math.abs(t.y - ny) < 0.8) { ragdollHit(rd, s.vx / sp, s.vz / sp, s.W.knock * 0.8); hit = true; break; } }
     if (!hit) {
       const b = world.buildingAt(nx, nz);
       if ((b && ny < b.h) || ny < 0) hit = true;
@@ -1881,8 +1953,11 @@ function hurt(dmg, from) {
   const fl = $('hurt'); fl.classList.remove('on'); void fl.offsetWidth; fl.classList.add('on');
   if (combat.hp <= 0) {
     combat.state = 'dead'; player.down = 1e9;
+    if (!player.rag) player.rag = ragdollify(player.mesh, [0, 1.5, 0], true);
+    const nicked = from === 'police';
+    $('deadTitle').textContent = nicked ? 'Nicked' : 'Overrun';
     if (combat.wave > combat.best) { combat.best = combat.wave; store.set('bestWave', combat.best); }
-    $('deadText').textContent = `You held ${streetAt(world, player.x, player.z) || 'Camberwell'} until wave ${combat.wave}, with ${combat.kills} alien${combat.kills === 1 ? '' : 's'} down. Best: wave ${combat.best}.`;
+    if (nicked) $('deadText').textContent = `The Met caught up with you on ${streetAt(world, player.x, player.z) || 'the streets of SE5'}. Wanted level: ${'★'.repeat(wanted.stars)}. Leave the locals alone.`; else $('deadText').textContent = `You held ${streetAt(world, player.x, player.z) || 'Camberwell'} until wave ${combat.wave}, with ${combat.kills} alien${combat.kills === 1 ? '' : 's'} down. Best: wave ${combat.best}.`;
     $('dead').hidden = false;
   }
 }
@@ -1890,6 +1965,8 @@ function resetCombat() {
   for (const al of combat.aliens) scene.remove(al.mesh);
   combat.aliens = []; combat.hp = combat.maxHp; combat.wave = 0; combat.kills = 0; combat.state = 'calm'; combat.calm = 4; combat.spawnLeft = 0;
   if (ufo) ufo.visible = false;
+  for (const of of police) scene.remove(of.mesh); police.length = 0; wanted.heat = 0; wanted.stars = 0; drawStars();
+  if (player.rag) { [player.x, player.z] = unragdoll(player.rag); player.rag = null; [player.x, player.z] = freeSpot(player.x, player.z); }
   player.down = 0; $('dead').hidden = true;
 }
 function combatTick(dt) {
@@ -1924,7 +2001,7 @@ function combatTick(dt) {
     let mx = 0, mz = 0;
     if (al.stun <= 0 && combat.state !== 'dead') {
       if (d > 1.1) { mx = dx / d * al.speed; mz = dz / d * al.speed; }
-      else if (al.atk <= 0) { al.atk = 1.1; hurt(8 + combat.wave, al); u.arms.forEach((l) => (l.rotation.x = -1.8)); }
+      else if (al.atk <= 0 && !player.rag) { al.atk = 1.1; hurt(8 + combat.wave, 'alien'); u.arms.forEach((l) => (l.rotation.x = -1.8)); }
     }
     for (const o of combat.aliens) { if (o === al) continue; const ox = al.x - o.x, oz = al.z - o.z, od = Math.hypot(ox, oz); if (od < 0.9 && od > 1e-3) { mx += ox / od * 2; mz += oz / od * 2; } }
     al.vx = lerp(al.vx, mx, 1 - Math.exp(-dt * 6)); al.vz = lerp(al.vz, mz, 1 - Math.exp(-dt * 6));
@@ -1942,9 +2019,9 @@ function combatTick(dt) {
     animChar(al.mesh, Math.hypot(al.vx, al.vz), dt);
   }
   // weapon pose: sword swings down through the arc; guns are held out level
-  const arm = player.mesh.userData.arms[1];
-  if (combat.swing > 0 && WEAPONS[combat.weapon].melee) arm.rotation.x = lerp(1.0, -2.6, combat.swing / 0.28);
-  else if (!WEAPONS[combat.weapon].melee && (combat.held || combat.swing > 0 || nearestTarget(25, 1.2))) arm.rotation.x = -1.45;
+  const pu = player.mesh.userData, arm = pu.arms[1];
+  if (player.rag) {} else if (combat.swing > 0 && WEAPONS[combat.weapon].melee) { arm.rotation.x = lerp(1.0, -2.6, combat.swing / 0.28); pu.elbows[1].rotation.x = -0.2; }
+  else if (!WEAPONS[combat.weapon].melee && (combat.held || combat.swing > 0 || nearestTarget(25, 1.2))) { arm.rotation.x = -1.5; pu.elbows[1].rotation.x = 0; }
   stepShots(dt);
 }
 function updateCombatHud() {
@@ -1953,6 +2030,159 @@ function updateCombatHud() {
   $('hpFill').classList.toggle('low', hpPct < 0.3);
   $('waveText').textContent = combat.state === 'calm' ? (combat.wave ? `Wave ${combat.wave + 1} in ${Math.max(0, Math.ceil(combat.calm))}s` : `First saucer in ${Math.max(0, Math.ceil(combat.calm))}s`) : combat.state === 'wave' ? `Wave ${combat.wave} · ${combat.aliens.length + combat.spawnLeft} left` : 'Overrun';
   $('kills').textContent = combat.kills;
+}
+
+// ---------- ragdolls: six rigid bodies (torso, head, arms, legs) pinned at the joints ----------
+const ragdolls = [];
+const _wp = new THREE.Vector3(), _wq = new THREE.Quaternion(), _ws = new THREE.Vector3();
+function ragdollify(ch, vel, keep = false) {
+  const u = ch.userData;
+  ch.updateMatrixWorld(true);
+  u.knees.forEach((k) => (k.rotation.x = 0.25)); u.elbows.forEach((e) => (e.rotation.x = -0.3));
+  ch.updateMatrixWorld(true);
+  const specs = [
+    { obj: u.torso, half: [0.27, 0.33, 0.16], off: [0, 0, 0], mass: 30 },
+    { obj: u.head, half: [0.23, 0.23, 0.22], off: [0, 0, 0], mass: 6, neck: true },
+    ...u.legs.map((o) => ({ obj: o, half: [0.1, 0.34, 0.11], off: [0, -0.34, 0], mass: 9, pin: true })),
+    ...u.arms.map((o) => ({ obj: o, half: [0.09, 0.29, 0.1], off: [0, -0.29, 0], mass: 4, pin: true })),
+  ];
+  const parts = [];
+  for (const sp of specs) {
+    sp.obj.matrixWorld.decompose(_wp, _wq, _ws);
+    const off = new THREE.Vector3(...sp.off).multiply(_ws);
+    const c = off.clone().applyQuaternion(_wq).add(_wp);
+    const body = new CANNON.Body({ mass: sp.mass, shape: new CANNON.Box(new CANNON.Vec3(sp.half[0] * _ws.x, sp.half[1] * _ws.y, sp.half[2] * _ws.z)), linearDamping: 0.08, angularDamping: 0.45, collisionFilterGroup: 2, collisionFilterMask: 1 });
+    body.position.set(c.x, c.y, c.z); body.quaternion.set(_wq.x, _wq.y, _wq.z, _wq.w);
+    body.velocity.set(vel[0] * (0.85 + Math.random() * 0.3), vel[1] * (0.85 + Math.random() * 0.3), vel[2] * (0.85 + Math.random() * 0.3));
+    body.angularVelocity.set((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6);
+    PHYS.addBody(body);
+    const pivot = sp.neck ? new THREE.Vector3(0, -sp.half[1] * _ws.y, 0).applyQuaternion(_wq).add(_wp) : _wp.clone();
+    parts.push({ obj: sp.obj, body, off, pivot, saved: { parent: sp.obj.parent, pos: sp.obj.position.clone(), quat: sp.obj.quaternion.clone() } });
+  }
+  const cons = [];
+  const tb = parts[0].body;
+  for (const pt of parts.slice(1)) {
+    const pA = new CANNON.Vec3(), pB = new CANNON.Vec3(), w = new CANNON.Vec3(pt.pivot.x, pt.pivot.y, pt.pivot.z);
+    tb.pointToLocalFrame(w, pA); pt.body.pointToLocalFrame(w, pB);
+    const con = new CANNON.PointToPointConstraint(tb, pA, pt.body, pB); PHYS.addConstraint(con); cons.push(con);
+  }
+  for (const pt of parts) scene.attach(pt.obj);
+  const rd = { ch, parts, cons, age: 0, keep };
+  ragdolls.push(rd);
+  // keep the cost bounded: drop the oldest NPC ragdoll beyond 12
+  const npc = ragdolls.filter((r) => !r.keep);
+  if (npc.length > 12) removeRagdoll(npc[0]);
+  return rd;
+}
+function freeRagdollPhysics(rd) { for (const c of rd.cons) PHYS.removeConstraint(c); for (const p of rd.parts) PHYS.removeBody(p.body); rd.cons = []; }
+function removeRagdoll(rd) {
+  freeRagdollPhysics(rd);
+  for (const p of rd.parts) scene.remove(p.obj);
+  scene.remove(rd.ch);
+  ragdolls.splice(ragdolls.indexOf(rd), 1);
+}
+function unragdoll(rd) {
+  const t = rd.parts[0].body.position;
+  freeRagdollPhysics(rd);
+  for (const p of rd.parts) { p.saved.parent.add(p.obj); p.obj.position.copy(p.saved.pos); p.obj.quaternion.copy(p.saved.quat); }
+  ragdolls.splice(ragdolls.indexOf(rd), 1);
+  return [t.x, t.z];
+}
+function stepRagdolls(dt) {
+  for (let i = ragdolls.length - 1; i >= 0; i--) {
+    const rd = ragdolls[i]; rd.age += dt;
+    for (const p of rd.parts) {
+      const b = p.body;
+      _wq.set(b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w);
+      _wp.copy(p.off).applyQuaternion(_wq);
+      p.obj.quaternion.copy(_wq);
+      p.obj.position.set(b.position.x - _wp.x, b.position.y - _wp.y - (rd.keep ? 0 : Math.max(0, rd.age - 9) * 0.4), b.position.z - _wp.z);
+    }
+    if (!rd.keep && rd.age > 11) removeRagdoll(rd);
+  }
+}
+function ragdollHit(rd, dx, dz, k) { for (const p of rd.parts) { p.body.wakeUp(); p.body.velocity.x += dx * k; p.body.velocity.z += dz * k; p.body.velocity.y += k * 0.3; } }
+
+// ---------- civilians can be hit; doing it brings the Met ----------
+const wanted = { heat: 0, stars: 0, calm: 0, spawnT: 0 };
+const STAR_AT = [1, 3, 6, 10, 15];
+function addHeat(n) {
+  wanted.heat = Math.min(20, wanted.heat + n); wanted.calm = 0;
+  const s = STAR_AT.filter((t) => wanted.heat >= t).length;
+  if (s > wanted.stars) { const el = $('stars'); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
+  wanted.stars = s; drawStars();
+}
+function drawStars() { $('stars').textContent = '★'.repeat(wanted.stars) + '☆'.repeat(5 - wanted.stars); $('stars').hidden = wanted.stars === 0; }
+function hitCivilian(mv, dmg, dx, dz, knock) {
+  if (mv.child || mv.down) return false;
+  mv.hp -= dmg; mv.panic = 12; addHeat(1);
+  if (mv.hp <= 0) {
+    mv.down = true; addHeat(2);
+    movers.splice(movers.indexOf(mv), 1);
+    for (const d of dogs) if (d.owner === mv) d.owner = null;
+    ragdollify(mv.mesh, [dx * knock, 2.5, dz * knock]);
+    respawnPed();
+  } else { mv.stagger = 0.35; }
+  return true;
+}
+function respawnPed() {
+  for (let t = 0; t < 30; t++) {
+    const r = walkable[Math.floor(rnd() * walkable.length)], p0 = r.P[Math.floor(r.P.length / 2)];
+    const d = Math.hypot(p0[0] - player.x, p0[1] - player.z); if (d < 70 || d > 150) continue;
+    spawnPed(r); return;
+  }
+}
+// Met police officers: hi-vis jacket, navy uniform, custodian helmet, baton
+const police = [];
+function makeOfficer() {
+  const o = makeChar({ top: 0xd7ea2c, sleeve: 0x1b2340, legs: 0x1b2340, skin: pick(PALETTE.skin), hair: 0x1b1410, shoe: 0x111111 });
+  const u = o.userData;
+  const helm = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.34, 0.48), lam(0x14182b)); helm.position.y = 0.36; u.head.add(helm);
+  const dome = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.16, 0.32), lam(0x14182b)); dome.position.y = 0.6; u.head.add(dome);
+  const badge = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.02), lam(0xd9dde4)); badge.position.set(0, 0.36, 0.25); u.head.add(badge);
+  const baton = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.6), lam(0x111111)); baton.position.set(0, -0.02, 0.22); u.hands[1].add(baton);
+  o.traverse((m) => { if (m.isMesh) m.castShadow = true; });
+  return o;
+}
+function spawnOfficer() {
+  for (let t = 0; t < 30; t++) {
+    const a = rnd() * 6.283, r = 40 + rnd() * 25, x = player.x + Math.cos(a) * r, z = player.z + Math.sin(a) * r;
+    if (world.insideBuilding(x, z) || world.onCarriageway(x, z, 0)) continue;
+    const mesh = makeOfficer(); scene.add(mesh);
+    police.push({ mesh, x, z, hp: 4, vx: 0, vz: 0, face: 0, atk: 1, stun: 0, speed: 5.6 + wanted.stars * 0.35 });
+    return;
+  }
+}
+function hitOfficer(of, dmg, dx, dz, knock) {
+  of.hp -= dmg; of.stun = 0.3; of.vx += dx * knock; of.vz += dz * knock; addHeat(2);
+  if (of.hp <= 0) { police.splice(police.indexOf(of), 1); ragdollify(of.mesh, [dx * knock, 2.5, dz * knock]); }
+}
+function policeTick(dt) {
+  wanted.calm += dt;
+  if (wanted.calm > 14 && wanted.heat > 0) { wanted.heat = Math.max(0, wanted.heat - dt * 0.35); const s = STAR_AT.filter((t) => wanted.heat >= t).length; if (s !== wanted.stars) { wanted.stars = s; drawStars(); } }
+  const want = [0, 1, 2, 4, 6, 8][wanted.stars];
+  wanted.spawnT -= dt;
+  if (police.length < want && wanted.spawnT <= 0 && combat.state !== 'dead') { spawnOfficer(); wanted.spawnT = 2.5; }
+  for (let i = police.length - 1; i >= 0; i--) {
+    const of = police[i];
+    of.stun -= dt; of.atk -= dt;
+    const dx = player.x - of.x, dz = player.z - of.z, d = Math.hypot(dx, dz) || 1;
+    let mx = 0, mz = 0;
+    if (wanted.stars === 0 || combat.state === 'dead') {
+      // stand down and walk off
+      mx = -dx / d * 2; mz = -dz / d * 2;
+      if (d > 70) { scene.remove(of.mesh); police.splice(i, 1); continue; }
+    } else if (of.stun <= 0) {
+      if (d > 1.2) { mx = dx / d * of.speed; mz = dz / d * of.speed; }
+      else if (of.atk <= 0 && player.down <= 0) { of.atk = 0.9; of.mesh.userData.arms[1].rotation.x = -2.4; hurt(7 + wanted.stars * 2, 'police'); }
+    }
+    of.vx = lerp(of.vx, mx, 1 - Math.exp(-dt * 6)); of.vz = lerp(of.vz, mz, 1 - Math.exp(-dt * 6));
+    [of.x, of.z] = collide(world, of.x + of.vx * dt, of.z + of.vz * dt);
+    const sp = Math.hypot(of.vx, of.vz);
+    if (sp > 0.3) of.face = angLerp(of.face, Math.atan2(of.vx, of.vz), 1 - Math.exp(-dt * 10));
+    of.mesh.position.set(of.x, 0, of.z); of.mesh.rotation.y = of.face;
+    animChar(of.mesh, sp, dt);
+  }
 }
 
 // ---------- people and dogs ----------
@@ -1993,21 +2223,21 @@ const dogs = []; // { mesh, owner (mover) | null, x, z, face, speed }
 let walkable = [];
 function spawnPeople(W) {
   walkable = W.roads.filter((r) => (r.kind === 0 || r.kind === 2 || r.kind === 3) && r.P.length > 1 && pathLen(r.P).pop() > 40);
-  for (let i = 0; i < 70; i++) {
-    const r = walkable[Math.floor(rnd() * walkable.length)];
-    const ch = makeChar({ top: pick(PALETTE.top), legs: pick(PALETTE.legs), skin: pick(PALETTE.skin), hair: pick(PALETTE.hair), shoe: pick(PALETTE.shoe) });
-    if (rnd() < 0.25) ch.userData.hips.scale.setScalar(0.72); // children
-    addMover(ch, r.P, 1.1 + rnd() * 0.6, r.kind === 0 ? r.w / 2 + 1.1 : 0.4, 'ped', { half: [0.3, 0.3] });
-  }
+  for (let i = 0; i < 70; i++) spawnPed(walkable[Math.floor(rnd() * walkable.length)]);
   // dog walkers: every fourth pedestrian has a dog at heel
-  movers.filter((m) => m.kind === 'ped').forEach((m, i) => {
-    if (i % 4) return;
+  movers.filter((m) => m.kind === 'ped' && !m.child).forEach((m, i) => {
+    if (i % 3) return;
     const d = makeDog(rnd() < 0.5); scene.add(d);
     dogs.push({ mesh: d, owner: m, x: m.mesh.position.x, z: m.mesh.position.z, face: 0, side: rnd() < 0.5 ? -1 : 1 });
   });
   // dogs off the lead, bounding along park paths
   const paths = W.roads.filter((r) => r.kind === 3 && W.parks.some((pk) => pointInPoly(r.P[0][0], r.P[0][1], pk.P)) && pathLen(r.P).pop() > 30);
   for (let i = 0; i < Math.min(8, paths.length); i++) addMover(makeDog(rnd() < 0.6), paths[Math.floor(rnd() * paths.length)].P, 2.6 + rnd() * 1.5, 0, 'dog', { half: [0.3, 0.4] });
+}
+function spawnPed(r) {
+  const ch = makeChar({ top: pick(PALETTE.top), legs: pick(PALETTE.legs), skin: pick(PALETTE.skin), hair: pick(PALETTE.hair), shoe: pick(PALETTE.shoe) });
+  const child = rnd() < 0.22; if (child) ch.scale.setScalar(0.7); // children can't be hurt
+  addMover(ch, r.P, 1.1 + rnd() * 0.6, r.kind === 0 ? r.w / 2 + 1.1 : 0.4, 'ped', { half: [0.3, 0.3], hp: 3, child, panic: 0, stagger: 0 });
 }
 function recyclePeople() {
   // keep the crowd near the player: anyone wandering > 160 m away reappears on a nearby street
@@ -2031,6 +2261,7 @@ function nearestAlienTo(x, z) {
 }
 function stepDogs(dt) {
   for (const d of dogs) {
+    if (!d.owner) { animDog(d.mesh, 0, dt); continue; } // stays by its owner
     const o = d.owner.mesh.position, h = d.owner.heading;
     const tx = o.x + Math.cos(h) * 0.7 * d.side - Math.sin(h) * 0.4, tz = o.z - Math.sin(h) * 0.7 * d.side - Math.cos(h) * 0.4;
     if (Math.hypot(tx - d.x, tz - d.z) > 8) { d.x = tx; d.z = tz; }
@@ -2064,24 +2295,28 @@ function frame(now) {
   const run = keys.has('shift') || (stick.id !== null && m > 0.85);
   combat.held = fireHeld || mouseFire || keys.has(' ') || keys.has('j');
   const target = m < 0.08 ? 0 : (run ? 13 : 2.5 + 4.5 * m);
-  player.speed = lerp(player.speed, target, 1 - Math.exp(-dt * 8));
+  player.speed = lerp(player.speed, target, 1 - Math.exp(-dt * (target > player.speed ? 6 : 11)));
   if (m >= 0.08) {
     const fx = -Math.sin(cam.yaw), fz = -Math.cos(cam.yaw), rx = Math.cos(cam.yaw), rz = -Math.sin(cam.yaw);
     const mx = fx * iy + rx * ix, mz = fz * iy + rz * ix; const ml = Math.hypot(mx, mz) || 1;
-    player.face = angLerp(player.face, Math.atan2(mx / ml, mz / ml), 1 - Math.exp(-dt * 12));
+    const pf = player.face; player.face = angLerp(player.face, Math.atan2(mx / ml, mz / ml), 1 - Math.exp(-dt * 13));
+    player.turn = lerp(player.turn || 0, (((player.face - pf + Math.PI * 3) % (Math.PI * 2)) - Math.PI) / Math.max(dt, 1e-3), 1 - Math.exp(-dt * 10));
+  } else { player.turn = lerp(player.turn || 0, 0, 1 - Math.exp(-dt * 8));
   }
   if (player.speed > 0.02) {
     const nx = player.x + Math.sin(player.face) * player.speed * dt, nz = player.z + Math.cos(player.face) * player.speed * dt;
     [player.x, player.z] = collide(world, nx, nz);
   }
-  if (player.down > 0) {
-    player.down -= dt; const damp = Math.exp(-dt * 4);
-    [player.x, player.z] = collide(world, player.x + player.vx * dt, player.z + player.vz * dt); player.vx *= damp; player.vz *= damp;
+  if (player.rag) {
+    const tb = player.rag.parts[0].body.position; player.x = tb.x; player.z = tb.z;
+    player.down -= dt;
+    if (player.down <= 0 && combat.state !== 'dead') { unragdoll(player.rag); player.rag = null; [player.x, player.z] = freeSpot(player.x, player.z); }
   }
   resolveContacts(dt);
-  const pm = player.mesh; pm.position.set(player.x, 0, player.z); pm.rotation.y = player.face;
-  if (player.down > 0) { const u = pm.userData; u.hips.rotation.x = lerp(u.hips.rotation.x, -1.45, 1 - Math.exp(-dt * 14)); u.hips.position.y = lerp(u.hips.position.y, 0.3, 1 - Math.exp(-dt * 14)); }
-  else animChar(pm, player.speed, dt);
+  const pm = player.mesh;
+  if (!player.rag) { pm.position.set(player.x, 0, player.z); pm.rotation.y = player.face; animChar(pm, player.speed, dt, player.turn || 0); }
+  if (started) policeTick(dt);
+  stepRagdolls(dt);
   if (started) combatTick(dt);
   stepPhysics(dt);
 
@@ -2089,8 +2324,10 @@ function frame(now) {
   for (const mv of movers) {
     if (mv.pause > 0) { mv.pause -= dt; if (mv.kind === 'ped') animChar(mv.mesh, 0, dt); if (mv.kind === 'dog') animDog(mv.mesh, 0, dt); continue; }
     if (mv.kind === 'ped' || mv.kind === 'dog') {
-      const [al, ad] = nearestAlienTo(mv.mesh.position.x, mv.mesh.position.z);
-      if (al && ad < 30) {
+      let [al, ad] = nearestAlienTo(mv.mesh.position.x, mv.mesh.position.z);
+      if (mv.panic > 0) { mv.panic -= dt; const pd = Math.hypot(player.x - mv.mesh.position.x, player.z - mv.mesh.position.z); if (pd < ad) { al = player; ad = pd; } }
+      if (mv.stagger > 0) { mv.stagger -= dt; mv.cur = 0; }
+      else if (al && ad < 30) {
         // run away from the nearest alien along the street
         const [, , tdx, tdz] = sampleAt(mv.P, mv.cum, mv.d);
         if ((tdx * mv.dir) * (mv.mesh.position.x - al.x) + (tdz * mv.dir) * (mv.mesh.position.z - al.z) < 0) mv.dir = -mv.dir;
@@ -2201,9 +2438,9 @@ async function start(saved) {
   buildPlaces();
   player.mesh = makeChar({ top: 0x4a1424, legs: 0x2a3550, skin: 0xe3b48f, hair: 0x2a1a10, shoe: 0xf3e4b9 });
   // cream hood trim — the Camberwell Beauty's border
-  const trim = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.1, 0.38), lam(0xf3e4b9)); trim.position.y = 0.77; player.mesh.userData.hips.add(trim);
+  const trim = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.1, 0.36), lam(0xf3e4b9)); trim.position.y = 0.72; player.mesh.userData.hips.add(trim);
   scene.add(player.mesh);
-  player.weapons = makeWeaponModels(player.mesh.userData.arms[1]); setWeapon(1);
+  player.weapons = makeWeaponModels(player.mesh.userData.hands[1]); setWeapon(1);
   const pos = saved.pos || store.get('pos');
   const [gx, gz] = toXZ(51.47425, -0.09238);
   if (pos && isFinite(pos[0])) { player.x = pos[0]; player.z = pos[1]; player.face = pos[2] || 0; cam.yaw = pos[3] || cam.yaw; [player.x, player.z] = freeSpot(player.x, player.z); }
@@ -2221,6 +2458,6 @@ $('start').addEventListener('click', () => {
 window.claude?.hot?.snapshot?.(() => ({ pos: [player.x, player.z, player.face, cam.yaw] }));
 requestAnimationFrame(frame);
 window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
-window.__cambers = { player, cam, get world() { return world; }, combat, spawnAlien, get ufo() { return ufo; }, dogs, physObjs, movers, toXZ, teleport, renderer, scene };
+window.__cambers = { player, cam, get world() { return world; }, combat, wanted, police, ragdolls, spawnAlien, get ufo() { return ufo; }, dogs, physObjs, movers, toXZ, teleport, renderer, scene };
 })();
 </script>
