@@ -25,6 +25,12 @@ names all come from OpenStreetMap.
   car in traffic (carjacking). Stick or WASD to drive, Shift to boost, GET OUT to leave.
   Adults and police go flying; children and dogs always jump clear. Crash a moped
   hard and you come off it.
+- **Delivery riders** (fictional apps Grabbit, Munchr and Scoffr) race about on mopeds.
+  Some are dealers: faster, weaving onto the pavement, knocking people over and pulling
+  up for handovers. Knock a dealer off and nobody calls the police, and he drops a fair
+  bit of cash; either way you can take the moped. They always swerve round children and dogs.
+- **Vape shops** (fictional) with garish neon fronts on the high streets, clustered
+  where Peckham Road meets Camberwell Church Street.
 - **Wanted level:** hurting adults raises up to five stars and the Met gives chase,
   shouting as they come. Stars only fade after 8 s with no officer within 35 m.
   Stop your car near them and they'll drag you out. Baton hits knock you flying as a
