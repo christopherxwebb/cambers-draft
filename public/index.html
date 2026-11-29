@@ -3780,7 +3780,7 @@ function buildPlayerMesh() {
     // the mocap body is downloaded only when someone picks it
     toast('<b>Loading the mocap body…</b>', 1800);
     loadMocap().then(() => { if (store.get('pmodel') === 'mocap' && !player.rag && !veh.active) buildPlayerMesh(); })
-      .catch(() => { toast('<b>Couldn’t load the mocap body</b>Back to Classic.', 2200); store.set('pmodel', 'classic'); if ($('modelBtn')) $('modelBtn').textContent = 'Classic'; });
+      .catch((e) => { toast(`<b>Couldn’t load the mocap body</b>${escapeHtml((e && e.message) || 'unknown error')}. Back to Classic.`, 4000); store.set('pmodel', 'classic'); if ($('modelBtn')) $('modelBtn').textContent = 'Classic'; });
     if (player.mesh) return;
   }
   const real = mode === 'real', mocap = mode === 'mocap' && !!MOCAP.gltf, classic = !real && !mocap;
@@ -4685,14 +4685,33 @@ function explode(x, y, z, R, byPlayer = true, secondary = false) {
 // ---------- mocap character (trial): Quaternius' Universal Animation Library mannequin (CC0) ----------
 // A smooth skinned body driven by motion-captured clips, cel-shaded and dressed in the player's colours.
 const MOCAP = { gltf: null, loading: null, aim: null };
+// Loading is done by hand so that it works under strict hosting rules: the loader script comes from
+// the jsDelivr CDN (with a local copy as fallback), the model file is fetched as plain JSON, its embedded
+// buffer is decoded here, and the loader is handed one in-memory GLB, so it never fetches anything itself.
+const GLTF_CDN = 'https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js';
+function loadScript(src) { return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('couldn’t load ' + src.split('/').pop())); document.head.appendChild(s); }); }
+function gltfJsonToGlb(js) {
+  const uri = js.buffers[0].uri, b64 = uri.slice(uri.indexOf(',') + 1), raw = atob(b64), bin = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) bin[i] = raw.charCodeAt(i);
+  delete js.buffers[0].uri;
+  let jb = new TextEncoder().encode(JSON.stringify(js));
+  const jpad = (4 - (jb.length % 4)) % 4, bpad = (4 - (bin.length % 4)) % 4, total = 12 + 8 + jb.length + jpad + 8 + bin.length + bpad;
+  const out = new ArrayBuffer(total), dv = new DataView(out), u8 = new Uint8Array(out);
+  dv.setUint32(0, 0x46546c67, true); dv.setUint32(4, 2, true); dv.setUint32(8, total, true);
+  dv.setUint32(12, jb.length + jpad, true); dv.setUint32(16, 0x4e4f534a, true); u8.set(jb, 20); for (let i = 0; i < jpad; i++) u8[20 + jb.length + i] = 0x20;
+  const bo = 20 + jb.length + jpad; dv.setUint32(bo, bin.length + bpad, true); dv.setUint32(bo + 4, 0x004e4942, true); u8.set(bin, bo + 8);
+  return out;
+}
 function loadMocap() {
   if (MOCAP.loading) return MOCAP.loading;
-  MOCAP.loading = new Promise((res, rej) => {
-    const go = () => new THREE.GLTFLoader().load('mannequin.json', (g) => { MOCAP.gltf = g; res(g); }, undefined, rej);
-    if (THREE.GLTFLoader) go();
-    else { const s = document.createElement('script'); s.src = 'vendor/GLTFLoader.js'; s.onload = go; s.onerror = rej; document.head.appendChild(s); }
-  });
-  MOCAP.loading.catch(() => { MOCAP.loading = null; });
+  MOCAP.loading = (async () => {
+    if (!THREE.GLTFLoader) { try { await loadScript(GLTF_CDN); } catch (e) { await loadScript('vendor/GLTFLoader.js'); } }
+    const res = await fetch('mannequin.json'); if (!res.ok) throw new Error('model file: HTTP ' + res.status);
+    const glb = gltfJsonToGlb(await res.json());
+    const g = await new Promise((ok, bad) => new THREE.GLTFLoader().parse(glb, '', ok, (e) => bad(e instanceof Error ? e : new Error(String(e)))));
+    MOCAP.gltf = g; return g;
+  })();
+  MOCAP.loading.catch((e) => { MOCAP.loading = null; MOCAP.error = e && e.message; });
   return MOCAP.loading;
 }
 // colour each vertex by the bone that moves it most: clothes, skin, hair and shoes from the rig itself
