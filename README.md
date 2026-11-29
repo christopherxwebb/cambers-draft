@@ -21,9 +21,10 @@ names all come from OpenStreetMap.
 - **Blood:** the Blood chip cycles Off (default), On (pixel splats and pools that stay)
   and Gore (heavier blood, spurting wounds, smear trails, severed limbs and heads).
   Children and dogs are never harmed.
-- **Look:** PC-98 (default), Pixel or Smooth rendering.
-- **Places:** jump to landmarks such as Camberwell Green, Brunswick Park or
-  Denmark Hill station.
+- **Menu (❚❚, Esc or P):** pauses the game. Holds fast travel (Camberwell Green,
+  Brunswick Park, Denmark Hill station…, locked while you're wanted) and settings:
+  Look (PC-98, Pixel, Smooth) and Blood (Off, On, Gore).
+- Police batons and stray bullets can hit adult bystanders (no heat for you).
 
 Everyone knocked down becomes a six-part ragdoll (cannon.js) that stays where it falls.
 The `ortho-prototype` branch has a fixed three-quarter pixel-art camera version.

@@ -43,6 +43,17 @@ button.chip:focus-visible, .sheet button:focus-visible, #start:focus-visible { o
 #hpFill { height: 100%; width: 100%; background: #6fd04f; transition: width .15s; }
 #hpFill.low { background: #e5483a; }
 #waveText { font-size: 14px; font-weight: 700; }
+#pause { position: fixed; inset: 0; z-index: 22; display: grid; place-items: center; background: rgba(20,8,14,.72); padding: 24px max(16px, env(safe-area-inset-right, 0px)) 24px max(16px, env(safe-area-inset-left, 0px)); }
+#pause .panel { width: min(340px, 100%); background: var(--maroon); color: var(--cream); border: 2px solid var(--cream); border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 10px; font-family: var(--display); box-shadow: 0 12px 40px rgba(0,0,0,.45); }
+#pause h2 { margin: 0 0 4px; font-size: 26px; }
+#pause h3 { margin: 10px 0 0; font-size: 13px; letter-spacing: .12em; text-transform: uppercase; opacity: .8; }
+#pause button { font: 700 16px var(--display); border-radius: 10px; padding: 10px 14px; border: 2px solid rgba(243,228,185,.35); background: rgba(243,228,185,.1); color: var(--cream); cursor: pointer; }
+#pause button.primary { background: var(--cream); color: var(--maroon); border-color: var(--cream); }
+#pause button:disabled { opacity: .4; cursor: not-allowed; }
+#pause button:focus-visible { outline: 3px solid var(--spot); outline-offset: 2px; }
+#pause .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+#pause .row button { min-width: 120px; }
+#pause .note { margin: 0; font-size: 12px; opacity: .75; }
 .stars { color: #ffd23f; font-size: 18px; letter-spacing: 2px; }
 .stars.flash { animation: starflash .9s steps(2) 3; }
 @keyframes starflash { 50% { color: #fff; background: #d8382a; } }
@@ -101,9 +112,7 @@ button.chip:focus-visible, .sheet button:focus-visible, #start:focus-visible { o
   <div class="chip stars" id="stars" hidden>☆☆☆☆☆</div>
   <div class="chip" id="killChip">Best run <span id="kills">0:00</span></div>
   <button class="chip" id="weaponBtn" type="button"><span id="weaponName">Blaster</span> ⇄</button>
-  <button class="chip" id="placesBtn" type="button">Places</button>
-  <button class="chip" id="bloodBtn" type="button">Blood: Off</button>
-  <button class="chip" id="lookBtn" type="button">Look: Pixel</button>
+  <button class="chip" id="pauseBtn" type="button" aria-label="Pause and settings">❚❚ Menu</button>
 </div>
 <div id="vitals" class="hud" hidden>
   <div class="hpbar" role="meter" aria-label="Health"><div id="hpFill"></div></div>
@@ -120,6 +129,18 @@ button.chip:focus-visible, .sheet button:focus-visible, #start:focus-visible { o
 <div id="attr" class="hud">Map data © OpenStreetMap contributors</div>
 <div id="stick" hidden><div id="knob"></div></div>
 
+<div id="pause" hidden role="dialog" aria-label="Paused">
+  <div class="panel">
+    <h2>Paused</h2>
+    <button type="button" id="resumeBtn" class="primary">Resume</button>
+    <button type="button" id="placesBtn">Fast travel</button>
+    <p id="travelNote" class="note" hidden>No fast travel while the police are after you.</p>
+    <h3>Settings</h3>
+    <div class="row"><span>Look</span><button type="button" id="lookBtn">PC-98</button></div>
+    <div class="row"><span>Blood</span><button type="button" id="bloodBtn">Off</button></div>
+    <p class="note">Children and dogs can never be harmed, whatever the setting.</p>
+  </div>
+</div>
 <div class="sheet" id="places" hidden role="dialog" aria-label="Places">
   <h2>Jump to</h2>
   <p>Landmarks around Camberwell. Tap one to walk from there.</p>
@@ -1225,9 +1246,9 @@ function resize() {
   } else { renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); renderer.setSize(w, h, false); }
   renderer.domElement.style.imageRendering = L.rows ? 'pixelated' : 'auto';
   camera.aspect = w / h; camera.updateProjectionMatrix();
-  const btn = $('lookBtn'); if (btn) btn.textContent = 'Look: ' + L.name;
+  const btn = $('lookBtn'); if (btn) btn.textContent = L.name;
 }
-$('lookBtn').addEventListener('click', () => { lookIx = (lookIx + 1) % LOOKS.length; store.set('look', lookIx); resize(); });
+$('lookBtn').addEventListener('click', () => { lookIx = (lookIx + 1) % LOOKS.length; store.set('look', lookIx); resize(); $('lookBtn').textContent = LOOKS[lookIx].name; });
 addEventListener('resize', resize); resize();
 
 let world = null;
@@ -1450,7 +1471,7 @@ addEventListener('keydown', (e) => {
   $('weaponBtn').addEventListener('click', () => setWeapon(combat.weapon + 1));
   $('carBtn').addEventListener('pointerdown', (e) => { e.preventDefault(); veh.active ? exitVehicle() : enterVehicle(); });
   const BLOOD_NAMES = ['Off', 'On', 'Gore'];
-  const setBlood = (m) => { blood.mode = m; store.set('blood', m); $('bloodBtn').textContent = 'Blood: ' + BLOOD_NAMES[m]; if (m === 2) toast('<b>Gore mode</b>Heavier blood, and limbs can come off. Children and dogs are never harmed.', 2600); };
+  const setBlood = (m) => { blood.mode = m; store.set('blood', m); $('bloodBtn').textContent = BLOOD_NAMES[m]; if (m === 2) toast('<b>Gore mode</b>Heavier blood, and limbs can come off. Children and dogs are never harmed.', 2600); };
   $('bloodBtn').addEventListener('click', () => setBlood((blood.mode + 1) % 3));
   $('retry').addEventListener('click', () => resetCombat());
 }
@@ -1591,7 +1612,7 @@ function buildPlaces() {
     if (!world || x < world.bounds[0] - 20 || x > world.bounds[2] + 20 || z < world.bounds[1] - 20 || z > world.bounds[3] + 20) continue;
     const li = document.createElement('li'); const b = document.createElement('button'); b.type = 'button';
     b.innerHTML = `${name}<small>${sub}</small>`;
-    b.addEventListener('click', () => { teleport(x, z); $('places').hidden = true; toast(`<b>${name}</b>${sub}`); });
+    b.addEventListener('click', () => { if (wanted.stars > 0) { toast('<b>Not now</b>No fast travel while the police are after you.', 2200); return; } teleport(x, z); $('places').hidden = true; setPaused(false); toast(`<b>${name}</b>${sub}`); });
     li.appendChild(b); ul.appendChild(li);
   }
 }
@@ -1604,8 +1625,19 @@ function freeSpot(x, z) {
   return [x, z];
 }
 function teleport(x, z) { [player.x, player.z] = freeSpot(x, z); cam.x = player.x; cam.z = player.z + 10; }
-$('placesBtn').addEventListener('click', () => { $('places').hidden = false; });
-$('closePlaces').addEventListener('click', () => { $('places').hidden = true; });
+let paused = false;
+function setPaused(on) {
+  if (!started && on) return;
+  paused = on; $('pause').hidden = !on;
+  const wantedNow = wanted.stars > 0;
+  $('placesBtn').disabled = wantedNow; $('travelNote').hidden = !wantedNow;
+  if (on) { keys.clear(); fireHeld = false; $('resumeBtn').focus({ preventScroll: true }); }
+}
+$('pauseBtn').addEventListener('click', () => setPaused(true));
+$('resumeBtn').addEventListener('click', () => setPaused(false));
+addEventListener('keydown', (e) => { if (e.key === 'Escape' || e.key.toLowerCase() === 'p') { if (!$('places').hidden) { $('places').hidden = true; return; } setPaused(!paused); } });
+$('placesBtn').addEventListener('click', () => { if (wanted.stars > 0) return; $('pause').hidden = true; $('places').hidden = false; });
+$('closePlaces').addEventListener('click', () => { $('places').hidden = true; if (paused) $('pause').hidden = false; });
 
 // ---------- traffic: buses with real route numbers, cars, parked cars ----------
 const BUS_ROUTES = {
@@ -2162,12 +2194,13 @@ function addHeat(n) {
   wanted.stars = s; drawStars();
 }
 function drawStars() { $('stars').textContent = '★'.repeat(wanted.stars) + '☆'.repeat(5 - wanted.stars); $('stars').hidden = wanted.stars === 0; }
-function hitCivilian(mv, dmg, dx, dz, knock) {
+function hitCivilian(mv, dmg, dx, dz, knock, src = 'player') {
   if (mv.child || mv.down) return false;
-  mv.hp -= dmg; mv.panic = 12; addHeat(1);
+  const heat = src === 'player' ? 1 : 0;
+  mv.hp -= dmg; mv.panic = 12; if (heat) addHeat(1);
   const o = mv.mesh.position; bloodSpray(o.x, 1.2, o.z, dx, dz, dmg > 5 ? 18 : 8);
   if (mv.hp <= 0) {
-    mv.down = true; addHeat(2);
+    mv.down = true; if (heat) addHeat(2);
     movers.splice(movers.indexOf(mv), 1);
     for (const d of dogs) if (d.owner === mv) { d.lastOwner = mv; d.owner = null; }
     const rdC = ragdollify(mv.mesh, [dx * Math.min(knock * 0.5, 12), 1.6 + Math.min(knock * 0.08, 3), dz * Math.min(knock * 0.5, 12)]);
@@ -2175,7 +2208,7 @@ function hitCivilian(mv, dmg, dx, dz, knock) {
     for (const dg of dogs) if (dg.lastOwner === mv) dg.body = rdC;
     respawnPed();
     for (const w of movers) if (w.kind === 'ped' && Math.hypot(w.mesh.position.x - o.x, w.mesh.position.z - o.z) < 14) { w.panic = 10; if (performance.now() - lastCivLine > 1800) { lastCivLine = performance.now(); say(w.mesh, 'civPanic'); } }
-  } else { mv.stagger = 0.35; if (performance.now() - lastCivLine > 900) { lastCivLine = performance.now(); say(mv.mesh, 'civHit'); } }
+  } else { mv.stagger = 0.35; if (performance.now() - lastCivLine > 900) { lastCivLine = performance.now(); say(mv.mesh, src === 'police' ? 'civCop' : 'civHit'); } }
   return true;
 }
 function respawnPed() {
@@ -2357,6 +2390,11 @@ function copShotsTick(dt) {
     const px = s.x + sx * t, pz = s.z + sz * t, py = s.y + (ny - s.y) * t;
     const r = veh.active ? VSPEC[veh.active.kind].half[0] + 0.4 : 0.42;
     if (combat.state !== 'dead' && Math.hypot(px - player.x, pz - player.z) < r && py > 0 && py < 1.9) { hit = true; const sp = Math.hypot(s.vx, s.vz) || 1; shotPlayer(s.vx / sp, s.vz / sp); }
+    if (!hit) for (const mv of movers) {
+      if (mv.kind !== 'ped' || mv.child) continue;
+      const o = mv.mesh.position, tt = L ? clamp(((o.x - s.x) * sx + (o.z - s.z) * sz) / L, 0, 1) : 0;
+      if (Math.hypot(s.x + sx * tt - o.x, s.z + sz * tt - o.z) < 0.4 && s.y + (ny - s.y) * tt < 1.8) { const sp = Math.hypot(s.vx, s.vz) || 1; hitCivilian(mv, 2, s.vx / sp, s.vz / sp, 4, 'police'); hit = true; break; }
+    }
     if (!hit) { const b = world.buildingAt(nx, nz); if ((b && ny < b.h) || ny < 0) hit = true; }
     s.x = nx; s.y = ny; s.z = nz; s.life -= dt; s.m.position.set(nx, ny, nz);
     if (hit || s.life <= 0) { scene.remove(s.m); s.m.geometry.dispose(); copShots.splice(i, 1); }
@@ -2402,7 +2440,7 @@ function policeTick(dt) {
       if (of.swing > 0) {
         // committed to the strike: plant feet, square up, and only connect at the bottom of the swing
         of.swing -= dt; of.face = angLerp(of.face, Math.atan2(dx, dz), 1 - Math.exp(-dt * 14));
-        if (!of.struck && of.swing < BATON.strike) { of.struck = true; if (d < 1.9 && !player.rag && !veh.active && !(player.iframes > 0)) landBaton(of, dx / d, dz / d); else say(of.mesh, 'miss', { cop: true }); }
+        if (!of.struck && of.swing < BATON.strike) { of.struck = true; if (d < 1.9 && !player.rag && !veh.active && !(player.iframes > 0)) landBaton(of, dx / d, dz / d); else if (!batonBystander(of)) say(of.mesh, 'miss', { cop: true }); }
       }
       else if (d > reach) { const [ux, uz] = chaseVector(of, dt, player.x, player.z); mx = ux * of.speed; mz = uz * of.speed; }
       else if (veh.active) { if (Math.abs(veh.active.v) < 1.5 && of.atk <= 0) { of.atk = 1; say(of.mesh, 'car', { cop: true }); exitVehicle(); hurt(6, 'police'); } }
@@ -2446,6 +2484,15 @@ function poseBaton(of) {
   }
 }
 let hitFx = null;
+function batonBystander(of) {
+  const fx = Math.sin(of.face), fz = Math.cos(of.face);
+  for (const mv of movers) {
+    if (mv.kind !== 'ped' || mv.child) continue;
+    const o = mv.mesh.position, ex = o.x - of.x, ez = o.z - of.z, ed = Math.hypot(ex, ez);
+    if (ed < 1.7 && (ex * fx + ez * fz) / (ed || 1) > 0.5) { hitCivilian(mv, 2, ex / (ed || 1), ez / (ed || 1), 5, 'police'); return true; }
+  }
+  return false;
+}
 function landBaton(of, nx, nz) {
   hurt(7 + wanted.stars * 2, 'police');
   cam.shake = 0.3; of.atk = 2.2; // give you a moment to get back up before the next swing
@@ -2666,6 +2713,7 @@ const LINES = {
   car: ['Out the car! NOW!', 'Pull over!', 'Oi! Stop the vehicle!', "That ain't your motor!"],
   armed: ['ARMED POLICE! DROP THE WEAPON!', 'Armed police! Get on the ground!', 'Show me your hands!', 'Shots fired! Shots fired!', 'Target on the move!', 'Down! DOWN! NOW!'],
   lost: ["Where'd they go?", "Lost 'em, sarge.", "Bloody hell, they're quick.", 'Gone. Proper gone.'],
+  civCop: ['You shot ME?! I pay your wages!', 'Oi! Wrong person, you muppet!', 'Police brutality, this!', 'Are you blind?!', 'I’m calling my solicitor!'],
   civHit: ["Oi! What you playing at?!", 'Mate, what the hell?!', 'Leave it out!', 'Somebody call the police!', 'You mad?!', 'Are you having a laugh?!', 'Bruv, ALLOW IT!'],
   civPanic: ['Run!', 'Oh my days!', 'Allow it!', 'Nah, nah, nah!', 'Leg it!'],
   bark: ['WOOF! WOOF!', 'Grrrr…', 'RUFF!', 'Woof!'],
@@ -2840,6 +2888,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (!world) return;
+  if (paused) { renderFrame(); return; }
   // input
   let ix = stick.x, iy = stick.y;
   if (keys.has('w') || keys.has('arrowup')) iy += 1;
@@ -2973,6 +3022,9 @@ function frame(now) {
     if (toastT && now > toastT) { $('toast').classList.remove('show'); toastT = 0; }
     if (now > saveT) { saveT = now + 3000; store.set('pos', [player.x, player.z, player.face, cam.yaw]); }
   }
+  renderFrame();
+}
+function renderFrame() {
   if (LOOKS[lookIx].rows) {
     renderer.setRenderTarget(rt); renderer.render(scene, camera);
     renderer.setRenderTarget(null); renderer.render(postScene, postCam);
@@ -3010,7 +3062,7 @@ async function start(saved) {
   spawnPeople(world);
   spawnMopeds(world);
   buildNav(world);
-  $('bloodBtn').textContent = 'Blood: ' + ['Off', 'On', 'Gore'][blood.mode];
+  $('bloodBtn').textContent = ['Off', 'On', 'Gore'][blood.mode]; $('lookBtn').textContent = LOOKS[lookIx].name;
   buildMini(world);
   buildPlaces();
   player.mesh = makeChar({ top: 0x4a1424, legs: 0x2a3550, skin: 0xe3b48f, hair: 0x2a1a10, shoe: 0xf3e4b9 });
