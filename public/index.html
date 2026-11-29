@@ -2596,7 +2596,7 @@ function lineOfSight(ax, az, bx, bz) {
   return true;
 }
 const copShots = [];
-const laserMat = new THREE.LineBasicMaterial({ color: 0xff2a2a });
+const LASER_DOT = new THREE.BoxGeometry(0.1, 0.1, 0.1);
 const flashMat = new THREE.MeshBasicMaterial({ color: 0xfff2a0 });
 function armedTick(of, dt, dx, dz, d) {
   const u = of.mesh.userData;
@@ -2611,11 +2611,24 @@ function armedTick(of, dt, dx, dz, d) {
   if (of.aim > 0.75 && of.fireCd <= 0 && of.burst <= 0) { of.burst = 3; of.burstT = 0; if (Math.random() < 0.5) say(of.mesh, 'armed', { cop: true }); }
   if (of.burst > 0) { of.burstT -= dt; if (of.burstT <= 0) { copFire(of); of.burst--; of.burstT = 0.13; if (of.burst === 0) of.fireCd = 1.4 + Math.random(); } }
   // laser sight while aiming
-  if (!of.laser) { of.laser = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), laserMat); scene.add(of.laser); }
+  // a dotted sight line that marches towards you and runs yellow → orange → red as the shot comes
+  if (!of.laser) {
+    of.laser = new THREE.InstancedMesh(LASER_DOT, new THREE.MeshBasicMaterial({ color: 0xffe040, depthWrite: false, fog: false }), 48);
+    of.laser.frustumCulled = false; of.laser.renderOrder = 3; scene.add(of.laser);
+  }
   of.laser.visible = sees && of.aim > 0.2;
   if (of.laser.visible) {
     const a = new THREE.Vector3(); u.muzzle.getWorldPosition(a);
-    const pa = of.laser.geometry.attributes.position; pa.setXYZ(0, a.x, a.y, a.z); pa.setXYZ(1, player.x, G(player.x, player.z) + 1.25, player.z); pa.needsUpdate = true; of.laser.geometry.computeBoundingSphere();
+    const bx = player.x, by = G(player.x, player.z) + 1.25, bz = player.z, L = Math.hypot(bx - a.x, by - a.y, bz - a.z) || 1;
+    const ready = of.burst > 0 ? 1 : Math.min(clamp((of.aim - 0.2) / 0.55, 0, 1), clamp(1 - of.fireCd / 2.4, 0, 1));
+    of.laser.material.color.setHex(0xffe040).lerp(_tc.setHex(0xff8a20), clamp(ready * 2, 0, 1)).lerp(_tc2.setHex(0xff1a1a), clamp(ready * 2 - 1, 0, 1));
+    const gap = 0.55 - ready * 0.2, phase = (performance.now() / 1000 * (3 + ready * 6)) % gap, M = new THREE.Matrix4(), sc = 0.9 + ready * 0.6;
+    for (let k = 0; k < 48; k++) {
+      const t = (phase + k * gap) / L;
+      if (t > 1) { M.makeScale(0, 0, 0); } else { M.makeScale(sc, sc, sc); M.setPosition(a.x + (bx - a.x) * t, a.y + (by - a.y) * t, a.z + (bz - a.z) * t); }
+      of.laser.setMatrixAt(k, M);
+    }
+    of.laser.instanceMatrix.needsUpdate = true;
   }
   return [mx, mz, sees];
 }
@@ -3562,9 +3575,18 @@ function frame(now) {
   if (veh.active && looks.size === 0) cam.yaw = angLerp(cam.yaw, veh.active.h + Math.PI, 1 - Math.exp(-dt * 2.5));
   let wantPitch = cam.pitch, wantDist = camDist;
   if (blockedAt(cam.yaw, cam.pitch, camDist) >= 0) {
+    // low walls, trees and parked vans: a small lift is enough; anything taller and the camera comes in close instead
     let ok = false;
-    for (let p = cam.pitch + 0.12; p <= 1.45; p += 0.12) if (blockedAt(cam.yaw, p, camDist) < 0) { wantPitch = p; ok = true; break; }
-    if (!ok) { wantPitch = 1.45; const h = blockedAt(cam.yaw, 1.45, camDist); if (h > 0) wantDist = Math.max(1.5, h - 0.5); }
+    for (let p = cam.pitch + 0.12; p <= Math.min(1.05, cam.pitch + 0.5); p += 0.12) if (blockedAt(cam.yaw, p, camDist) < 0) { wantPitch = p; ok = true; break; }
+    if (!ok) { const h = blockedAt(cam.yaw, cam.pitch + 0.15, camDist); wantPitch = cam.pitch + 0.15; if (h > 0) wantDist = Math.max(1.6, h - 0.6); }
+  }
+  // pressed right up against a wall: swing round gently towards the nearest clear angle (not while you're steering the view)
+  if (wantDist < 3.4 && looks.size === 0 && !veh.active) {
+    for (const dd of [0.3, 0.6, 0.9, 1.2, 1.5, 1.8]) {
+      const l = blockedAt(cam.yaw + dd, wantPitch, camDist), r = blockedAt(cam.yaw - dd, wantPitch, camDist);
+      const okL = l < 0 || l > 5, okR = r < 0 || r > 5;
+      if (okL || okR) { cam.yaw = angLerp(cam.yaw, cam.yaw + (okL ? dd : -dd), 1 - Math.exp(-dt * 1.8)); break; }
+    }
   }
   cam.effPitch = lerp(cam.effPitch ?? cam.pitch, wantPitch, 1 - Math.exp(-dt * 5));
   cam.effDist = lerp(cam.effDist ?? cam.dist, wantDist, 1 - Math.exp(-dt * (wantDist < (cam.effDist ?? 0) ? 12 : 3)));
@@ -3572,6 +3594,10 @@ function frame(now) {
   const tx = ox + Math.sin(cam.yaw) * cp * cam.effDist, ty = oy + sp * cam.effDist, tz = oz + Math.cos(cam.yaw) * cp * cam.effDist;
   const k = 1 - Math.exp(-dt * 12);
   cam.x = lerp(cam.x, tx, k); cam.y = lerp(cam.y, ty, k); cam.z = lerp(cam.z, tz, k);
+  // hard rule: if a building sits between you and where the camera actually is (it lags while it catches up),
+  // bring it forward to the near side straight away
+  { const vx = cam.x - ox, vy = cam.y - oy, vz = cam.z - oz, L = Math.hypot(vx, vy, vz);
+    for (let s = 0.8; s < L; s += 0.5) { const t = s / L, b = world.buildingAt(ox + vx * t, oz + vz * t); if (b && oy + vy * t < b.h + 0.3) { const f = Math.max(1.4, s - 0.5) / L; cam.x = ox + vx * f; cam.y = oy + vy * f; cam.z = oz + vz * f; cam.effDist = Math.min(cam.effDist, Math.max(1.4, s - 0.5)); break; } } }
   const cx = cam.x, cy = Math.max(G(cam.x, cam.z) + 0.6, cam.y), cz = cam.z;
   camera.position.set(cx, cy, cz);
   if (cam.shake > 0) { cam.shake -= dt; const a = cam.shake * 0.5; camera.position.x += (Math.random() - 0.5) * a; camera.position.y += (Math.random() - 0.5) * a; camera.position.z += (Math.random() - 0.5) * a; }
