@@ -35,6 +35,9 @@ names all come from OpenStreetMap.
   the Peckham Road vape shops) and The Camberwell Beauties (Camberwell Green). Their turf
   shows on the minimap. Hang about too long or hit one and the whole crew comes for you;
   some carry guns. Knock them out for cash: they hold a grudge, and their rivals respect you.
+- **RPG** (back room, £1,200, or free with Weapons → All free): rockets explode with a
+  fireball, smoke and scorch marks, throwing people, breaking street furniture and turning
+  vehicles into burning wrecks that can go up in turn. Children and dogs just run.
 - **Breakable street furniture:** lampposts topple, bins spill their rubbish, bus shelters
   shatter and collapse, and front railings come down, whether you hit them, shoot them or
   drive through them. Criminal damage adds a little heat.
