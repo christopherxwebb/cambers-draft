@@ -755,6 +755,7 @@ function buildBuildings(W, D, N, grow) {
   const roofFlat = new Buf(false, 0.22), trim = new Buf(false), signB = new Buf(true), awnB = new Buf(true), railB = new Buf(true), glowB = new Buf(true), vapeB = new Buf(true);
   const edgeGrid = new Grid(20);
   const blds = [];
+  W.fenceRuns = [];
   const nearestRoad = (x, z) => {
     let best = null, bd = 1e9, bx = 0, bz = 0;
     for (const s of W.roadGrid.near(x, z)) {
@@ -938,7 +939,7 @@ function buildBuildings(W, D, N, grow) {
       // black iron railings in front of terraced houses that have a front area
       if ((b.type === 'georgian' || b.type === 'victorian' || b.type === 'gothic') && e.facing && e.gap > 3.2 && e.gap < 16 && len > 2.5) {
         const garden = e.gap - 2.4;
-        if (b.type === 'georgian' || garden < 1.3) { const o = Math.min(1.5, Math.max(0.6, garden - 0.1)); vquad(railB, [a[0] + nx * o, a[1] + nz * o], [c[0] + nx * o, c[1] + nz * o], 0, 1.05, nx, nz, col, 0, len / 0.55, 0, 1); }
+        if (b.type === 'georgian' || garden < 1.3) { const o = Math.min(1.5, Math.max(0.6, garden - 0.1)), ns = Math.max(1, Math.round(len / 3)); for (let k = 0; k < ns; k++) { const t0 = k / ns, t1 = (k + 1) / ns, r0 = railB.p.length / 3; vquad(railB, [a[0] + (c[0] - a[0]) * t0 + nx * o, a[1] + (c[1] - a[1]) * t0 + nz * o], [a[0] + (c[0] - a[0]) * t1 + nx * o, a[1] + (c[1] - a[1]) * t1 + nz * o], 0, 1.05, nx, nz, col, len * t0 / 0.55, len * t1 / 0.55, 0, 1); W.fenceRuns.push([r0, railB.p.length / 3]); } }
         else frontGarden(b, e, garden);
       }
       // shop signs and awnings
@@ -1131,7 +1132,7 @@ function buildBuildings(W, D, N, grow) {
     [glowB, new THREE.MeshBasicMaterial({ map: signTex, vertexColors: true, side: THREE.DoubleSide })],
     [vapeB, new THREE.MeshBasicMaterial({ map: makeVapeTex(), vertexColors: true, side: THREE.DoubleSide })],
   ];
-  for (const [buf, mat] of extra) if (buf.p.length) { const m = new THREE.Mesh(buf.geo(), mat); m.castShadow = buf !== signB && buf !== glowB && buf !== vapeB; m.receiveShadow = true; scene.add(m); }
+  for (const [buf, mat] of extra) if (buf.p.length) { const m = new THREE.Mesh(buf.geo(), mat); if (buf === railB) W.railMesh = m; m.castShadow = buf !== signB && buf !== glowB && buf !== vapeB; m.receiveShadow = true; scene.add(m); }
   W.blds = blds;
   W.stats = { signs: signSlot, chimneys: chimneys.length, types: blds.reduce((o, b) => ((o[b.type] = (o[b.type] || 0) + 1), o), {}) };
 }
@@ -1156,9 +1157,10 @@ function buildStreetFurniture(W, roads, pois) {
     const gy = G(x, z);
     q.setFromAxisAngle(Y, a); M.compose(p.set(x, gy, z), q, s.set(1, h, 1)); posts.setMatrixAt(i, M);
     M.compose(p.set(x, gy + h, z), q, s.set(1, 1, 1)); heads.setMatrixAt(i, M);
-    W.wallGrid.addBox(x - 0.2, z - 0.2, x + 0.2, z + 0.2, [x, z, x, z]);
+    const seg = [x, z, x, z]; lamps[i].seg = seg; W.wallGrid.addBox(x - 0.2, z - 0.2, x + 0.2, z + 0.2, seg);
   });
   for (const m of [posts, heads]) { m.castShadow = true; scene.add(m); }
+  W.lampMeshes = [posts, heads];
 
   const stops = pois.filter((p) => p.kind === 'bus');
   const [c, g] = canvas(128, 128);
@@ -1173,7 +1175,7 @@ function buildStreetFurniture(W, roads, pois) {
     const sx = rd.px + rd.dz * (rd.w / 2 + 0.6) * rd.side, sz = rd.pz - rd.dx * (rd.w / 2 + 0.6) * rd.side;
     if (W.onCarriageway(sx, sz, 0.2) || W.insideBuilding(sx, sz)) continue;
     const grp = new THREE.Group(); grp.position.set(sx, G(sx, sz), sz);
-    W.wallGrid.addBox(sx - 0.3, sz - 0.3, sx + 0.3, sz + 0.3, [sx, sz, sx, sz]); grp.rotation.y = Math.atan2(rd.dx, rd.dz);
+    const seg = [sx, sz, sx, sz]; W.wallGrid.addBox(sx - 0.3, sz - 0.3, sx + 0.3, sz + 0.3, seg); grp.rotation.y = Math.atan2(rd.dx, rd.dz);
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 3, 6), lam(0xdc241f)); pole.position.y = 1.5; grp.add(pole);
     const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.6), flagMat); flag.position.set(0, 2.75, 0); flag.rotation.y = Math.PI / 2; grp.add(flag);
     // shelter beside the flag, set back from the kerb, glass panel on the building side
@@ -1184,6 +1186,7 @@ function buildStreetFurniture(W, roads, pois) {
     grp.add(shelter);
     grp.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     scene.add(grp);
+    (W.busStops = W.busStops || []).push({ grp, back, seg, cx: sx - Math.sin(grp.rotation.y) * 1.3, cz: sz - Math.cos(grp.rotation.y) * 1.3, parts: [pole, flag, roof, ...shelter.children.filter((o) => o !== back && o !== roof)] });
   }
 }
 function streetNearest(W, x, z) {
@@ -1943,7 +1946,8 @@ function buildParkedCars(W, roads) {
   });
   const binG = new THREE.CylinderGeometry(0.3, 0.3, 1.0, 8); binG.translate(0, 0.5, 0);
   const binM = new THREE.InstancedMesh(binG, lam(0x18191b), bins.length);
-  bins.forEach(([x, z], i) => { M.compose(p.set(x, G(x, z), z), q.identity(), s1); binM.setMatrixAt(i, M); W.wallGrid.addBox(x - 0.4, z - 0.4, x + 0.4, z + 0.4, [x, z, x, z]); });
+  W.binList = bins; W.binMesh = binM;
+  bins.forEach((bn, i) => { const [x, z] = bn; M.compose(p.set(x, G(x, z), z), q.identity(), s1); binM.setMatrixAt(i, M); bn.seg = [x, z, x, z]; W.wallGrid.addBox(x - 0.4, z - 0.4, x + 0.4, z + 0.4, bn.seg); });
   binM.castShadow = true; scene.add(binM);
 }
 
@@ -2015,7 +2019,7 @@ function addPhysObj(mesh, half, pos, vel, spin, mass, life, offsetY = 0) {
   body.sleepSpeedLimit = 0.3; body.sleepTimeLimit = 1;
   PHYS.addBody(body);
   physObjs.push({ body, mesh, offsetY, life, age: 0 });
-  if (physObjs.length > 40) removePhys(physObjs[0]);
+  if (physObjs.length > 90) removePhys(physObjs[0]);
 }
 function removePhys(o) { PHYS.removeBody(o.body); scene.remove(o.mesh); physObjs.splice(physObjs.indexOf(o), 1); }
 const _q = new THREE.Quaternion(), _v = new THREE.Vector3();
@@ -2146,13 +2150,14 @@ function attack() {
     for (const mv of movers.filter((m) => m.kind === 'ped' && !m.child)) { const h = inArc(mv.mesh.position.x, mv.mesh.position.z); if (h) hitCivilian(mv, W.dmg, h[0], h[1], W.knock); }
     for (const c of [...couriers]) { const h = inArc(c.mesh.position.x, c.mesh.position.z); if (h) hitCourier(c, W.dmg, h[0], h[1], W.knock); }
     for (const mb of [...gangMembers]) { const h = inArc(mb.x, mb.z); if (h) hitGang(mb, W.dmg, h[0], h[1], W.knock); }
+    for (const p of propsNear(player.x + fx * W.range * 0.5, player.z + fz * W.range * 0.5, W.range * 0.55)) damageProp(p, W.dmg, fx, fz, W.knock);
     for (const rd of ragdolls) { if (rd.keep) continue; const t = rd.parts[0].body.position, h = inArc(t.x, t.z); if (h) ragdollHit(rd, h[0], h[1], W.knock); }
     return;
   }
   combat.swing = 0.12; panicAround(player.x, player.z, 24);
   const hand = new THREE.Vector3(); player.weapons[combat.weapon].getWorldPosition(hand);
   let aimY = 0;
-  if (tgt) { const d = Math.hypot(tgt.x - player.x, tgt.z - player.z); aimY = (1.0 - hand.y) / Math.max(d, 1); }
+  if (tgt) { const d = Math.hypot(tgt.x - player.x, tgt.z - player.z); aimY = (G(tgt.x, tgt.z) + (tgt.y || 0) + 1.05 - hand.y) / Math.max(d, 1) + 0.5 * 9.82 * 0.25 * d / (W.speed * W.speed); } // aim at the body above the ground it stands on, allowing for drop
   for (let k = 0; k < W.pellets; k++) {
     const a = player.face + (rnd() - 0.5) * W.spread * 2, dx = Math.sin(a), dz = Math.cos(a), dy = aimY + (rnd() - 0.5) * W.spread;
     const m = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.5), new THREE.MeshBasicMaterial({ color: W.col }));
@@ -2183,6 +2188,7 @@ function stepShots(dt) {
     if (!hit) for (const c of couriers) if (capsule(c.mesh.position.x, c.mesh.position.z, 0.3, 0.6)) { hitCourier(c, s.W.dmg, s.vx / sp, s.vz / sp, s.W.knock); hit = true; break; }
     if (!hit) for (const mb of gangMembers) if (capsule(mb.x, mb.z, 0, 0.5)) { hitGang(mb, s.W.dmg, s.vx / sp, s.vz / sp, s.W.knock); hit = true; break; }
     if (!hit) for (const rd of ragdolls) { if (rd.keep) continue; const t = rd.parts[0].body.position; if (Math.hypot(t.x - nx, t.z - nz) < 0.6 && Math.abs(t.y - ny) < 0.8) { ragdollHit(rd, s.vx / sp, s.vz / sp, s.W.knock * 0.8); hit = true; break; } }
+    if (!hit) for (const p of propsNear(nx, nz, 0.25)) { const gy = G(p.x, p.z), top = p.kind === 'lamp' ? (p.l[3] ? 8 : 6) : p.kind === 'stop' ? 2.6 : 1.1; if (ny > gy && ny < gy + top) { damageProp(p, s.W.dmg, s.vx / sp, s.vz / sp, s.W.knock); hit = true; break; } }
     if (!hit) {
       const b = world.buildingAt(nx, nz);
       if ((b && ny < b.h) || ny < G(nx, nz)) hit = true;
@@ -3080,6 +3086,7 @@ function driveTick(dt, ix, iy, boost) {
   const steer = ix * S.steer * clamp(d.v / 5, -1, 1);
   const nh = d.h - steer * dt;
   const nx = d.x + Math.sin(nh) * d.v * dt, nz = d.z + Math.cos(nh) * d.v * dt;
+  vehicleProps(d, nx, nz, nh);
   if (!vehicleBlocked(d, nx, nz, nh)) { d.x = nx; d.z = nz; d.h = nh; }
   else { if (d.kind === 'moped' && Math.abs(d.v) > 9) { throwOff(d, Math.abs(d.v)); return; } if (Math.abs(d.v) > 8) hurt(Math.min(20, Math.abs(d.v)), 'crash'); d.v *= -0.25; }
   // traffic is solid
@@ -3942,7 +3949,8 @@ function buildNightLights(W) {
   // a pool of sodium light on the ground under every lamp, following the terrain
   const pos = [], col = [], idx = [];
   const SEG = 12, RINGS = [0, 0.45, 1];
-  for (const [x, z, a, tall] of L) {
+  for (const lamp of L) {
+    const [x, z, a, tall] = lamp; lamp.pool = [pos.length / 3, pos.length / 3 + 1 + SEG * 2];
     const bx = x + Math.cos(a) * 0.7, bz = z - Math.sin(a) * 0.7, R = tall ? 8 : 6.5, base = pos.length / 3;
     for (let ri = 0; ri < RINGS.length; ri++) for (let s = 0; s < (ri ? SEG : 1); s++) {
       const ang = s / SEG * Math.PI * 2, px = bx + Math.cos(ang) * R * RINGS[ri], pz = bz + Math.sin(ang) * R * RINGS[ri];
@@ -3989,7 +3997,7 @@ function todTick(dt) {
   if (TOD.saveT <= 0) { TOD.saveT = 10; store.set('hour', TOD.hour); }
   if (TOD.lightT <= 0 && world && world.lamps) {
     TOD.lightT = 0.5;
-    const near = world.lamps.map((l) => [Math.hypot(l[0] - player.x, l[1] - player.z), l]).sort((a, b) => a[0] - b[0]).slice(0, TOD.lights.length);
+    const near = world.lamps.filter((l) => !l.dead).map((l) => [Math.hypot(l[0] - player.x, l[1] - player.z), l]).sort((a, b) => a[0] - b[0]).slice(0, TOD.lights.length);
     near.forEach(([, [x, z, a, tall]], i) => TOD.lights[i].position.set(x + Math.cos(a) * 0.7, G(x, z) + (tall ? 8 : 6) - 0.6, z - Math.sin(a) * 0.7));
   }
   for (const l of TOD.lights) l.intensity = TOD.night * 1.7;
@@ -4222,6 +4230,118 @@ function animCoat(u, speed, dt) {
   back.rotation.x = lerp(back.rotation.x, 0.06 + run * 0.6 + Math.max(u.legs[0].rotation.x, u.legs[1].rotation.x, 0) * 0.5 + Math.sin(u.t * 9) * 0.03 * run, k);
 }
 
+// ---------- breakable street furniture: lampposts, bins, bus shelters and railings ----------
+const PROPS = new Grid(10), propList = [];
+const _Z0 = new THREE.Matrix4().makeScale(0, 0, 0);
+function addProp(p) { p.hp = p.hp ?? 2; PROPS.addBox(p.x - p.r, p.z - p.r, p.x + p.r, p.z + p.r, p); propList.push(p); return p; }
+function buildProps(W) {
+  (W.lamps || []).forEach((l, i) => addProp({ kind: 'lamp', i, l, x: l[0], z: l[1], r: 0.35, hp: 5 }));
+  (W.binList || []).forEach((b, i) => addProp({ kind: 'bin', i, x: b[0], z: b[1], r: 0.45, hp: 2, seg: b.seg }));
+  (W.busStops || []).forEach((s) => addProp({ kind: 'stop', s, x: s.cx, z: s.cz, r: 2.2, hp: 3 }));
+  if (W.railMesh) {
+    const pos = W.railMesh.geometry.attributes.position;
+    for (const [i0, i1] of W.fenceRuns || []) {
+      const ax = pos.getX(i0), az = pos.getZ(i0), bx = pos.getX(i0 + 1), bz = pos.getZ(i0 + 1), y = Math.min(pos.getY(i0), pos.getY(i0 + 1));
+      addProp({ kind: 'fence', i0, i1, ax, az, bx, bz, y, x: (ax + bx) / 2, z: (az + bz) / 2, r: Math.hypot(bx - ax, bz - az) / 2 + 0.2, hp: 2 });
+    }
+  }
+}
+// props whose centre is within reach of a point (with each prop's own radius)
+function propsNear(x, z, reach) {
+  const out = [], seen = new Set();
+  for (let gx = -1; gx <= 1; gx++) for (let gz = -1; gz <= 1; gz++) for (const p of PROPS.near(x + gx * 10, z + gz * 10)) {
+    if (p.broken || seen.has(p)) continue; seen.add(p);
+    const d = p.kind === 'fence' ? segDist(x, z, p.ax, p.az, p.bx, p.bz) : Math.hypot(p.x - x, p.z - z) - p.r;
+    if (d < reach) out.push(p);
+  }
+  return out;
+}
+function damageProp(p, dmg, dx, dz, force, byPlayer = true) {
+  if (p.broken) return;
+  p.hp -= dmg;
+  if (p.kind === 'stop' && !p.s.glassGone) shatterShelterGlass(p.s, dx, dz);
+  if (p.hp <= 0) breakProp(p, dx, dz, force, byPlayer);
+}
+function debrisBox(w, h, d, col, x, y, z, vel, spin, mass, life = 30, mat) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat || lam(col)); m.castShadow = true; scene.add(m);
+  addPhysObj(m, [w / 2, h / 2, d / 2], [x, y, z], vel, spin, mass, life);
+  return m;
+}
+const glassShardMat = new THREE.MeshLambertMaterial({ color: 0xd8e8f0, transparent: true, opacity: 0.6 });
+function shatterShelterGlass(s, dx, dz) {
+  s.glassGone = true; s.back.visible = false;
+  const wp = new THREE.Vector3(); s.back.getWorldPosition(wp);
+  for (let k = 0; k < 14; k++) {
+    const sz = 0.12 + Math.random() * 0.22;
+    debrisBox(sz, sz * (0.6 + Math.random()), 0.02, 0, wp.x + (Math.random() - 0.5) * 1.2, wp.y + (Math.random() - 0.3) * 1.6, wp.z + (Math.random() - 0.5) * 1.2,
+      [dx * (2 + Math.random() * 4) + (Math.random() - 0.5) * 2, 1 + Math.random() * 3, dz * (2 + Math.random() * 4) + (Math.random() - 0.5) * 2], [Math.random() * 8, Math.random() * 8, Math.random() * 8], 0.3, 12, glassShardMat);
+  }
+}
+function breakProp(p, dx, dz, force, byPlayer = true) {
+  if (p.broken) return;
+  p.broken = true;
+  const W = world, sp = Math.min(force, 20);
+  if (byPlayer) addHeat(0.25); // criminal damage
+  if (p.kind === 'lamp') {
+    const [x, z, a, tall] = p.l, h = tall ? 8 : 6, gy = G(x, z);
+    p.l.dead = true; if (p.l.seg) p.l.seg.dead = true;
+    for (const im of W.lampMeshes) { im.setMatrixAt(p.i, _Z0); im.instanceMatrix.needsUpdate = true; }
+    if (TOD.bulbs) { TOD.bulbs.setMatrixAt(p.i, _Z0); TOD.bulbs.instanceMatrix.needsUpdate = true; }
+    if (TOD.pools && p.l.pool) { const c = TOD.pools.geometry.attributes.color; for (let k = p.l.pool[0]; k < p.l.pool[1]; k++) c.setXYZ(k, 0, 0, 0); c.needsUpdate = true; }
+    // the whole column topples away from the hit
+    const g = new THREE.Group();
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.11, h, 8), lam(0x3c4146)); g.add(post);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.16, 0.34), lam(0x2c3034)); head.position.set(0.35, h / 2, 0); head.rotation.y = 0; g.add(head);
+    g.rotation.y = a; g.traverse((o) => { if (o.isMesh) o.castShadow = true; }); scene.add(g);
+    addPhysObj(g, [0.12, h / 2, 0.12], [x, gy + h / 2 + 0.05, z], [dx * sp * 0.15, 0.5, dz * sp * 0.15], [dz * (1.2 + sp * 0.08), 0, -dx * (1.2 + sp * 0.08)], 60, 40);
+    physObjs[physObjs.length - 1].body.quaternion.setFromAxisAngle(new CANNON.Vec3(0, 1, 0), a);
+    // sparks from the base
+    for (let k = 0; k < 6; k++) debrisBox(0.06, 0.06, 0.06, 0, x, gy + 0.3, z, [(Math.random() - 0.5) * 5, 3 + Math.random() * 3, (Math.random() - 0.5) * 5], [3, 3, 3], 0.1, 3, new THREE.MeshBasicMaterial({ color: 0xffd36b }));
+  } else if (p.kind === 'bin') {
+    if (p.seg) p.seg.dead = true;
+    W.binMesh.setMatrixAt(p.i, _Z0); W.binMesh.instanceMatrix.needsUpdate = true;
+    const gy = G(p.x, p.z);
+    const bin = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 1.0, 8), lam(0x18191b)); bin.castShadow = true; scene.add(bin);
+    addPhysObj(bin, [0.28, 0.5, 0.28], [p.x, gy + 0.55, p.z], [dx * (2 + sp * 0.5), 2 + sp * 0.1, dz * (2 + sp * 0.5)], [dz * 6, Math.random() * 3, -dx * 6], 6, 40);
+    // and out comes the rubbish
+    for (let k = 0; k < 8; k++) debrisBox(0.1 + Math.random() * 0.15, 0.05, 0.1 + Math.random() * 0.12, pick([0xf4f0ff, 0xe8c21a, 0xd8382a, 0x7a5a3a, 0x2f6db5, 0xb8c8a0]), p.x, gy + 0.8, p.z,
+      [dx * 3 + (Math.random() - 0.5) * 4, 2 + Math.random() * 3, dz * 3 + (Math.random() - 0.5) * 4], [Math.random() * 6, Math.random() * 6, Math.random() * 6], 0.1, 25);
+  } else if (p.kind === 'stop') {
+    const s = p.s; if (!s.glassGone) shatterShelterGlass(s, dx, dz);
+    s.seg.dead = true; s.grp.updateMatrixWorld(true);
+    // the frame comes apart: roof, legs and the flag pole
+    for (const o of s.parts) {
+      const wp = new THREE.Vector3(), wq = new THREE.Quaternion(); o.getWorldPosition(wp); o.getWorldQuaternion(wq);
+      const box = new THREE.Box3().setFromObject(o), size = box.getSize(new THREE.Vector3());
+      o.parent.remove(o); o.position.set(0, 0, 0); o.quaternion.identity(); o.rotation.set(0, 0, 0); scene.add(o);
+      const hx = Math.max(0.05, size.x / 2), hy = Math.max(0.05, size.y / 2), hz = Math.max(0.05, size.z / 2);
+      addPhysObj(o, [hx, hy, hz], [wp.x, wp.y, wp.z], [dx * sp * 0.3 + (Math.random() - 0.5), 1 + Math.random() * 2, dz * sp * 0.3 + (Math.random() - 0.5)], [(Math.random() - 0.5) * 4, (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 4], 10, 40);
+    }
+  } else if (p.kind === 'fence') {
+    // collapse this section's quad and throw down the bars
+    const pos = W.railMesh.geometry.attributes.position, x0 = pos.getX(p.i0), y0 = pos.getY(p.i0), z0 = pos.getZ(p.i0);
+    for (let k = p.i0; k < p.i1; k++) pos.setXYZ(k, x0, y0, z0);
+    pos.needsUpdate = true;
+    const n = Math.max(2, Math.round(Math.hypot(p.bx - p.ax, p.bz - p.az) / 0.6));
+    for (let k = 0; k < n; k++) {
+      const t = (k + 0.5) / n, x = p.ax + (p.bx - p.ax) * t, z = p.az + (p.bz - p.az) * t;
+      debrisBox(0.04, 0.95, 0.04, 0x1a1a1c, x, p.y + 0.5, z, [dx * (1 + sp * 0.3) + (Math.random() - 0.5), 1 + Math.random() * 2, dz * (1 + sp * 0.3) + (Math.random() - 0.5)], [Math.random() * 6, Math.random() * 6, Math.random() * 6], 1.5, 30);
+    }
+  }
+  for (let k = 0; k < 3; k++) addStaticWalls(p.x, p.z);
+}
+// cars, mopeds and couriers plough through whatever is in the way
+function vehicleProps(d, nx, nz, nh) {
+  const S = VSPEC[d.kind], sp = Math.abs(d.v); if (sp < 4) return;
+  const fx = Math.sin(nh), fz = Math.cos(nh), s = Math.sign(d.v);
+  for (const p of propsNear(nx + fx * S.half[1] * 0.6 * s, nz + fz * S.half[1] * 0.6 * s, S.half[0] + 0.6)) {
+    if (p.kind === 'stop' && d.kind === 'moped' && sp < 12) { damageProp(p, 1, fx * s, fz * s, sp); continue; }
+    breakProp(p, fx * s, fz * s, sp);
+    d.v *= p.kind === 'lamp' ? 0.55 : p.kind === 'stop' ? 0.6 : 0.85;
+    if (p.kind === 'lamp') { hurt(Math.min(12, sp * 0.4), 'crash'); cam.shake = 0.3; }
+  }
+}
+
 async function start(saved) {
   saved = saved || {};
   const status = $('status');
@@ -4245,6 +4365,7 @@ async function start(saved) {
   world = build(D);
   buildPhysTerrain();
   buildNightLights(world);
+  buildProps(world);
   console.log('cambers stats', JSON.stringify(world.stats));
   seed = 99;
   // buses carry real Camberwell route numbers; cars share the main roads
@@ -4299,6 +4420,6 @@ $('start').addEventListener('click', () => {
 window.claude?.hot?.snapshot?.(() => ({ pos: [player.x, player.z, player.face, cam.yaw] }));
 requestAnimationFrame(frame);
 window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
-window.__cambers = { TOD, GANGS, gangMembers, hitGang, rep, couriers, hitCourier, knockCourier, wallet, owned, cashDrops, SHOP, openShop, closeShop, spawnCash, buildPlayerMesh, setWeapon, WEAPONS, throwOff, player, cam, get world() { return world; }, G, hitCivilian, copShots, veh, drivables, enterVehicle, exitVehicle, blood, bubbles, combat, wanted, police, ragdolls, spawnAlien, get ufo() { return ufo; }, dogs, physObjs, movers, toXZ, teleport, renderer, scene };
+window.__cambers = { propList, damageProp, breakProp, TOD, GANGS, gangMembers, hitGang, rep, couriers, hitCourier, knockCourier, wallet, owned, cashDrops, SHOP, openShop, closeShop, spawnCash, buildPlayerMesh, setWeapon, WEAPONS, throwOff, player, cam, get world() { return world; }, G, hitCivilian, copShots, veh, drivables, enterVehicle, exitVehicle, blood, bubbles, combat, wanted, police, ragdolls, spawnAlien, get ufo() { return ufo; }, dogs, physObjs, movers, toXZ, teleport, renderer, scene };
 })();
 </script>
