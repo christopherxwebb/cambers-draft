@@ -4657,7 +4657,7 @@ const MOCAP = { gltf: null, loading: null, aim: null };
 function loadMocap() {
   if (MOCAP.loading) return MOCAP.loading;
   MOCAP.loading = new Promise((res, rej) => {
-    const go = () => new THREE.GLTFLoader().load('mannequin.gltf', (g) => { MOCAP.gltf = g; res(g); }, undefined, rej);
+    const go = () => new THREE.GLTFLoader().load('mannequin.json', (g) => { MOCAP.gltf = g; res(g); }, undefined, rej);
     if (THREE.GLTFLoader) go();
     else { const s = document.createElement('script'); s.src = 'vendor/GLTFLoader.js'; s.onload = go; s.onerror = rej; document.head.appendChild(s); }
   });
