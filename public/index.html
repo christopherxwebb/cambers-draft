@@ -126,7 +126,7 @@ button.chip:focus-visible, .sheet button:focus-visible, #start:focus-visible { o
 </div>
 <div id="near" class="hud"></div>
 <div id="toast" class="hud"></div>
-<div id="attr" class="hud">Map data © OpenStreetMap contributors</div>
+<div id="attr" class="hud">Map data © OpenStreetMap contributors · Terrain: Environment Agency LiDAR (OGL)</div>
 <div id="stick" hidden><div id="knob"></div></div>
 
 <div id="pause" hidden role="dialog" aria-label="Paused">
@@ -180,10 +180,48 @@ const angLerp = (a, b, t) => { let d = ((b - a + Math.PI) % (Math.PI * 2)) - Mat
 let ORIGIN = [51.474, -0.0925];
 const toXZ = (lat, lon) => [(lon - ORIGIN[1]) * Math.cos(ORIGIN[0] * Math.PI / 180) * 111320, -(lat - ORIGIN[0]) * 110574];
 
+// ---------- terrain: Environment Agency LiDAR ground heights ----------
+let TERR = null;              // { x0, z0, step, nx, nz, h: Float32Array, min }
+let GROUND_BASE = null;       // while emitting a building, its whole footprint sits at this height
+function G(x, z) {
+  if (!TERR) return 0;
+  const fx = (x - TERR.x0) / TERR.step, fz = (z - TERR.z0) / TERR.step;
+  const i = Math.min(Math.max(Math.floor(fx), 0), TERR.nx - 2), j = Math.min(Math.max(Math.floor(fz), 0), TERR.nz - 2);
+  const u = Math.min(Math.max(fx - i, 0), 1), v = Math.min(Math.max(fz - j, 0), 1), H = TERR.h, n = TERR.nx, k = j * n + i;
+  return (H[k] * (1 - u) + H[k + 1] * u) * (1 - v) + (H[k + n] * (1 - u) + H[k + n + 1] * u) * v;
+}
+function smoothGrid(h, nx, nz, r, passes) {
+  let a = h, b = new Float32Array(h.length);
+  for (let pass = 0; pass < passes; pass++) {
+    for (let j = 0; j < nz; j++) { let acc = 0, cnt = 0; for (let i = -r; i <= r; i++) if (i >= 0 && i < nx) { acc += a[j * nx + i]; cnt++; } for (let i = 0; i < nx; i++) { b[j * nx + i] = acc / cnt; const o = i - r, n2 = i + r + 1; if (o >= 0) { acc -= a[j * nx + o]; cnt--; } if (n2 < nx) { acc += a[j * nx + n2]; cnt++; } } }
+    for (let i = 0; i < nx; i++) { let acc = 0, cnt = 0; for (let j = -r; j <= r; j++) if (j >= 0 && j < nz) { acc += b[j * nx + i]; cnt++; } for (let j = 0; j < nz; j++) { a[j * nx + i] = acc / cnt; const o = j - r, n2 = j + r + 1; if (o >= 0) { acc -= b[o * nx + i]; cnt--; } if (n2 < nz) { acc += b[n2 * nx + i]; cnt++; } } }
+  }
+  return a;
+}
+async function loadTerrain() {
+  try {
+    const [meta, buf] = await Promise.all([fetch('terrain.json').then((r) => r.json()), fetch('terrain.bin').then((r) => r.arrayBuffer())]);
+    const raw = new Int16Array(buf), h = new Float32Array(raw.length);
+    for (let i = 0; i < raw.length; i++) h[i] = raw[i] * meta.scale;
+    smoothGrid(h, meta.nx, meta.nz, 2, 2); // ~10 m smoothing: drops building residue, keeps hills and cuttings
+    let min = Infinity; for (const v of h) min = Math.min(min, v);
+    TERR = { ...meta, h, min };
+  } catch (e) { TERR = null; console.warn('no terrain', e); }
+}
+// split long polylines so roads and paths follow the ground instead of cutting through it
+function densify(P, step = 4) {
+  const o = [];
+  for (let i = 0; i < P.length - 1; i++) {
+    const [ax, az] = P[i], [bx, bz] = P[i + 1], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / step));
+    for (let k = 0; k < n; k++) o.push([ax + (bx - ax) * k / n, az + (bz - az) * k / n]);
+  }
+  o.push(P[P.length - 1]);
+  return o;
+}
 class Buf {
   constructor(uv, world = 0) { this.p = []; this.n = []; this.c = []; this.uv = uv ? [] : null; this.world = world; }
   v(x, y, z, nx, ny, nz, col, u, w) {
-    this.p.push(x, y, z); this.n.push(nx, ny, nz); this.c.push(col.r, col.g, col.b);
+    this.p.push(x, y + (GROUND_BASE !== null ? GROUND_BASE : G(x, z)), z); this.n.push(nx, ny, nz); this.c.push(col.r, col.g, col.b);
     if (this.uv) this.uv.push(u || 0, w || 0);
   }
   geo() {
@@ -658,8 +696,9 @@ function buildBuildings(W, D, N, grow) {
   };
 
   // pass 1: footprints, edges, street frontage
-  for (const [h, ni, st, f, bti, rsi] of D.buildings) {
+  for (let [h, ni, st, f, bti, rsi, ltop] of D.buildings) {
     const P = pts(f); if (P.length < 3) continue;
+    const lid = ltop > 2.5; if (lid) h = Math.min(ltop, 80); // LiDAR: 95th percentile of surface minus terrain
     let A = 0; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; A += a[0] * b[1] - b[0] * a[1]; }
     const sign = A > 0 ? 1 : -1, area = Math.abs(A) / 2;
     let minx = 1e9, minz = 1e9, maxx = -1e9, maxz = -1e9, cx = 0, cz = 0;
@@ -677,7 +716,7 @@ function buildBuildings(W, D, N, grow) {
       grow(a[0], a[1]);
     }
     const bt = bti >= 0 ? N[bti] : 'yes';
-    blds.push({ P, h, st, bt, roofShape: rsi >= 0 ? N[rsi] : '', name: ni >= 0 ? N[ni] : '', area, sign, edges, cx: cx / P.length, cz: cz / P.length, bbox: [minx, minz, maxx, maxz], shop: false });
+    blds.push({ lid, P, h, st, bt, roofShape: rsi >= 0 ? N[rsi] : '', name: ni >= 0 ? N[ni] : '', area, sign, edges, cx: cx / P.length, cz: cz / P.length, bbox: [minx, minz, maxx, maxz], shop: false });
   }
 
   // pass 2: put real shop and pub names on the nearest street-facing wall
@@ -728,9 +767,12 @@ function buildBuildings(W, D, N, grow) {
       if (ITALIANATE_STREETS.has(street) || hs < 0.22) { b.type = 'italianate'; b.upper = 'stock'; b.parapet = false; b.doorVar = Math.floor(hashStr(b.cx + 'door') * 5); }
       else if (b.type === 'victorian' && hs > 0.84 && b.area < 260) { b.type = 'gothic'; b.upper = hs > 0.92 ? 'red' : 'stock2'; b.door = b.upper === 'red' ? 'door_red' : 'door_stock'; }
     }
+    // LiDAR measures the ridge; pitched-roof types build walls to the eaves and add the roof on top
+    if (b.lid && ['victorian', 'italianate', 'gothic'].includes(b.type)) b.h = Math.max(3.5, b.h - 2.8);
+    if (b.lid && b.type === 'church') b.h = Math.max(6, b.h * 0.6);
     const PT = PHOTO_TERRACE;
     if (b.front && b.front.road === PT.road && b.cx > PT.box[0] && b.cx < PT.box[2] && b.cz > PT.box[1] && b.cz < PT.box[3]) {
-      b.type = 'italianate'; b.upper = 'stock'; b.parapet = false; b.h = PT.h;
+      b.type = 'italianate'; b.upper = 'stock'; b.parapet = false; if (!b.lid) b.h = PT.h;
       // Nos. 21-22 (green door) at the Benhill Road end; neighbours vary their door colours
       b.doorVar = b.cx < PT.box[0] + 14 ? 0 : Math.floor(hashStr(b.cx + ':' + b.cz) * 5);
     }
@@ -792,6 +834,7 @@ function buildBuildings(W, D, N, grow) {
   let signSlot = 0;
   const [sc, sg] = canvas(512 * SIGN_COLS, 64 * SIGN_ROWS);
   for (const b of blds) {
+    b.base = Math.min(...b.P.map(([x, z]) => G(x, z))); GROUND_BASE = b.base;
     const col = new THREE.Color().setScalar(0.9 + hashStr(b.cx + ',' + b.cz) * 0.14);
     const hh = b.h, isShed = b.type === 'shed' || b.type === 'pavilion';
     const gTop = Math.min(GF, hh), floors = Math.max(1, Math.round((hh - gTop) / FLOOR));
@@ -861,7 +904,8 @@ function buildBuildings(W, D, N, grow) {
       if (b.parapet || b.type === 'victorian') addChimneys(b, axisFor(b), hh, hh, 1.7);
     }
     if (b.type === 'church' && (/giles/i.test(b.name) || b.area > 900)) spires.push(b);
-    const poly = { P: b.P, h: b.h + (roof ? roof.rh : 0), name: b.name, cx: (b.bbox[0] + b.bbox[2]) / 2, cz: (b.bbox[1] + b.bbox[3]) / 2 };
+    GROUND_BASE = null;
+    const poly = { P: b.P, base: b.base, h: b.base + b.h + (roof ? roof.rh : 0), name: b.name, cx: (b.bbox[0] + b.bbox[2]) / 2, cz: (b.bbox[1] + b.bbox[3]) / 2 };
     W.bldGrid.addBox(b.bbox[0], b.bbox[1], b.bbox[2], b.bbox[3], poly);
     W.polys.push(poly);
   }
@@ -944,7 +988,7 @@ function buildBuildings(W, D, N, grow) {
     const vm = (F.v0 + F.v1) / 2, us = [];
     const n = Math.max(1, Math.round((F.u1 - F.u0) / 5.2));
     for (let k = 0; k <= n; k++) us.push(lerp(F.u0 + 0.35, F.u1 - 0.35, k / n));
-    for (const u of us) { const [x, z] = F.Wp(u, vm); chimneys.push([x, baseY, z, th, height, b.upper]); }
+    for (const u of us) { const [x, z] = F.Wp(u, vm); chimneys.push([x, baseY + (b.base || 0), z, th, height, b.upper]); }
   }
 
   // chimney stacks with clay pots
@@ -966,7 +1010,7 @@ function buildBuildings(W, D, N, grow) {
   // St Giles' Church: tower and broach spire, about 64 m tall
   for (const b of spires.slice(0, 2)) {
     const stone = lam(0xb9ad92), dark = lam(0x2a2f36);
-    const g = new THREE.Group(); g.position.set(b.cx, 0, b.cz); g.rotation.y = -axisFor({ ...b, front: null });
+    const g = new THREE.Group(); g.position.set(b.cx, b.base || 0, b.cz); g.rotation.y = -axisFor({ ...b, front: null });
     const tower = new THREE.Mesh(new THREE.BoxGeometry(7.5, 30, 7.5), stone); tower.position.y = 15; g.add(tower);
     for (const [x, z, ry] of [[3.78, 0, 0], [-3.78, 0, 0], [0, 3.78, Math.PI / 2], [0, -3.78, Math.PI / 2]]) {
       const louvre = new THREE.Mesh(new THREE.BoxGeometry(0.1, 4.5, 1.8), dark); louvre.position.set(x, 24, z); louvre.rotation.y = ry; g.add(louvre);
@@ -1015,8 +1059,9 @@ function buildStreetFurniture(W, roads, pois) {
   const M = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
   lamps.forEach(([x, z, a, tall], i) => {
     const h = tall ? 8 : 6;
-    q.setFromAxisAngle(Y, a); M.compose(p.set(x, 0, z), q, s.set(1, h, 1)); posts.setMatrixAt(i, M);
-    M.compose(p.set(x, h, z), q, s.set(1, 1, 1)); heads.setMatrixAt(i, M);
+    const gy = G(x, z);
+    q.setFromAxisAngle(Y, a); M.compose(p.set(x, gy, z), q, s.set(1, h, 1)); posts.setMatrixAt(i, M);
+    M.compose(p.set(x, gy + h, z), q, s.set(1, 1, 1)); heads.setMatrixAt(i, M);
     W.wallGrid.addBox(x - 0.2, z - 0.2, x + 0.2, z + 0.2, [x, z, x, z]);
   });
   for (const m of [posts, heads]) { m.castShadow = true; scene.add(m); }
@@ -1033,7 +1078,7 @@ function buildStreetFurniture(W, roads, pois) {
     const rd = streetNearest(W, st.x, st.z); if (!rd) continue;
     const sx = rd.px + rd.dz * (rd.w / 2 + 0.6) * rd.side, sz = rd.pz - rd.dx * (rd.w / 2 + 0.6) * rd.side;
     if (W.onCarriageway(sx, sz, 0.2) || W.insideBuilding(sx, sz)) continue;
-    const grp = new THREE.Group(); grp.position.set(sx, 0, sz);
+    const grp = new THREE.Group(); grp.position.set(sx, G(sx, sz), sz);
     W.wallGrid.addBox(sx - 0.3, sz - 0.3, sx + 0.3, sz + 0.3, [sx, sz, sx, sz]); grp.rotation.y = Math.atan2(rd.dx, rd.dz);
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 3, 6), lam(0xdc241f)); pole.position.y = 1.5; grp.add(pole);
     const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.6), flagMat); flag.position.set(0, 2.75, 0); flag.rotation.y = Math.PI / 2; grp.add(flag);
@@ -1267,20 +1312,32 @@ function build(D) {
   K.grass.repeat.set(6000 / 9, 6000 / 9);
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), new THREE.MeshLambertMaterial({ color: 0xc4cfb0, map: K.grass }));
   ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+  if (TERR) {
+    ground.position.y = TERR.min - 0.6;
+    const st = 4, nx = Math.floor((TERR.nx - 1) * TERR.step / st) + 1, nz = Math.floor((TERR.nz - 1) * TERR.step / st) + 1;
+    const pos = new Float32Array(nx * nz * 3), uv = new Float32Array(nx * nz * 2), idx = [];
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+      const x = TERR.x0 + i * st, z = TERR.z0 + j * st, k = j * nx + i;
+      pos[k * 3] = x; pos[k * 3 + 1] = G(x, z) - 0.06; pos[k * 3 + 2] = z; uv[k * 2] = x / 6000; uv[k * 2 + 1] = -z / 6000;
+      if (i < nx - 1 && j < nz - 1) idx.push(k, k + nx, k + 1, k + 1, k + nx, k + nx + 1);
+    }
+    const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); tg.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); tg.setIndex(idx); tg.computeVertexNormals();
+    const terr = new THREE.Mesh(tg, ground.material); terr.receiveShadow = true; scene.add(terr);
+  }
 
   const flatB = new Buf(false, 1 / 3.5), paveB = new Buf(false, 1 / 1.8);
   const AREA = { park: [C(0x8fbf62), 0.02], pitch: [C(0x6aa84f), 0.025], wood: [C(0x5f9447), 0.022], water: [C(0x6fa6c9), 0.03], rail: [C(0xa49c8c), 0.018], paved: [C(0xbdb9ae), 0.028], campus: [C(0xb9b6a6), 0.015] };
   const parks = [];
   for (const [k, f, ni] of D.areas) {
     const a = AREA[k]; if (!a) continue;
-    const P = pts(f); if (P.length < 3) continue;
+    const P = densify(pts(f).concat([pts(f)[0]])).slice(0, -1); if (P.length < 3) continue;
     polyFill(flatB, P, a[1], a[0]);
     P.forEach((p) => grow(p[0], p[1]));
     if (k === 'park' || k === 'wood') parks.push({ P, name: ni >= 0 ? N[ni] : '' });
   }
   // roads: pavements first, then carriageways, then paths, then markings
   const PAVE = C(0xe6e3dc), ASPH = C(0x55575c), SERV = C(0x6c6d70), PED = C(0xd8d0bf), FOOT = C(0xd2c6a6), LINE = C(0xf2f0e6);
-  const roads = D.roads.map(([kind, w, ni, f, hw]) => ({ kind, w, name: ni >= 0 ? N[ni] : '', P: pts(f), hw }));
+  const roads = D.roads.map(([kind, w, ni, f, hw]) => ({ kind, w, name: ni >= 0 ? N[ni] : '', P: densify(pts(f)), hw }));
   for (const r of roads) if (r.kind === 0) { const pw = r.w + (SHOP_STREETS.has(r.name) ? 10 : 4.4); ribbon(paveB, r.P, pw, 0.05, PAVE); for (const p of [r.P[0], r.P[r.P.length - 1]]) disc(paveB, p[0], p[1], pw / 2, 0.05, PAVE); }
   for (const r of roads) {
     if (r.kind === 3) continue;
@@ -1317,7 +1374,7 @@ function build(D) {
   const BALLAST = C(0x8d867a), RAIL = C(0x5a5651), BRICK = C(0x8e5a45);
   const wallB = new Buf(true);
   for (const [br, f] of D.rails) {
-    const P = pts(f); if (P.length < 2 || br < 0) continue;
+    const P = densify(pts(f)); if (P.length < 2 || br < 0) continue;
     const y = br === 1 ? 6.5 : 0.12;
     ribbon(flatB, P, 4.2, y, BALLAST);
     const [L, R] = ribbonEdges(P, 1.5);
@@ -1368,13 +1425,13 @@ function build(D) {
   T.forEach(([x, z], i) => {
     const s = 0.75 + rnd() * 0.6;
     q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rnd() * 6);
-    M.compose(ps.set(x, 0, z), q, sc.set(s, s * (0.9 + rnd() * 0.3), s)); trunks.setMatrixAt(i, M); crowns.setMatrixAt(i, M);
+    M.compose(ps.set(x, G(x, z), z), q, sc.set(s, s * (0.9 + rnd() * 0.3), s)); trunks.setMatrixAt(i, M); crowns.setMatrixAt(i, M);
     // late-autumn London: olive greens, ochres, rusts, a few nearly bare
     const k = rnd();
     if (k < 0.35) crowns.setColorAt(i, tc.setHSL(0.17 + rnd() * 0.07, 0.38 + rnd() * 0.15, 0.3 + rnd() * 0.08));
     else if (k < 0.75) crowns.setColorAt(i, tc.setHSL(0.08 + rnd() * 0.06, 0.55 + rnd() * 0.2, 0.36 + rnd() * 0.1));
     else if (k < 0.9) crowns.setColorAt(i, tc.setHSL(0.04 + rnd() * 0.03, 0.5 + rnd() * 0.15, 0.3 + rnd() * 0.06));
-    else { crowns.setColorAt(i, tc.setHSL(0.07, 0.18, 0.24)); M.compose(ps.set(x, 0, z), q, sc.set(s * 0.8, s * 0.7, s * 0.8)); crowns.setMatrixAt(i, M); }
+    else { crowns.setColorAt(i, tc.setHSL(0.07, 0.18, 0.24)); M.compose(ps.set(x, G(x, z), z), q, sc.set(s * 0.8, s * 0.7, s * 0.8)); crowns.setMatrixAt(i, M); }
     W.wallGrid.addBox(x - 0.4, z - 0.4, x + 0.4, z + 0.4, [x, z, x, z]); // trunk collides
     W.treeGrid.addBox(x - 3, z - 3, x + 3, z + 3, [x, z, s]);
   });
@@ -1386,7 +1443,8 @@ function build(D) {
   for (let i = 0; i < LEAVES; i++) {
     const [tx, tz] = T[i % T.length], a = rnd() * 6.283, r = Math.sqrt(rnd()) * 5.5;
     q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rnd() * 6.283);
-    M.compose(ps.set(tx + Math.cos(a) * r, 0.118 + rnd() * 0.004, tz + Math.sin(a) * r), q, sc.set(1, 1, 1)); leaves.setMatrixAt(i, M);
+    const lx = tx + Math.cos(a) * r, lz = tz + Math.sin(a) * r;
+    M.compose(ps.set(lx, G(lx, lz) + 0.118 + rnd() * 0.004, lz), q, sc.set(1, 1, 1)); leaves.setMatrixAt(i, M);
     leaves.setColorAt(i, tc.setHSL(0.05 + rnd() * 0.08, 0.55 + rnd() * 0.3, 0.3 + rnd() * 0.2));
   }
   leaves.receiveShadow = true; scene.add(leaves);
@@ -1726,8 +1784,8 @@ function buildParkedCars(W, roads) {
   const M = new THREE.Matrix4(), q = new THREE.Quaternion(), s1 = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), c = new THREE.Color();
   spots.forEach(([x, z, a, col], i) => {
     q.setFromAxisAngle(Y, a);
-    M.compose(p.set(x, 0, z), q, s1); bodies.setMatrixAt(i, M); cabs.setMatrixAt(i, M); bodies.setColorAt(i, c.setHex(col));
-    for (const k of [0, 1]) { const off = k ? 1.35 : -1.35; M.compose(p.set(x + Math.sin(a) * off, 0, z + Math.cos(a) * off), q, s1); wheels.setMatrixAt(i * 2 + k, M); }
+    M.compose(p.set(x, G(x, z), z), q, s1); bodies.setMatrixAt(i, M); cabs.setMatrixAt(i, M); bodies.setColorAt(i, c.setHex(col));
+    for (const k of [0, 1]) { const off = k ? 1.35 : -1.35; M.compose(p.set(x + Math.sin(a) * off, G(x + Math.sin(a) * off, z + Math.cos(a) * off), z + Math.cos(a) * off), q, s1); wheels.setMatrixAt(i * 2 + k, M); }
     // solid: four sides of the car's footprint
     const fx = Math.sin(a), fz = Math.cos(a), rx = fz, rz = -fx, hx = 0.92, hz = 2.12;
     const C = [[hx, hz], [hx, -hz], [-hx, -hz], [-hx, hz]].map(([u, v]) => [x + rx * u + fx * v, z + rz * u + fz * v]);
@@ -1742,7 +1800,7 @@ function buildParkedCars(W, roads) {
   const endG = new THREE.CircleGeometry(1.05, 10, 0, Math.PI); endG.translate(0, 0.1, 0);
   const hg = new THREE.InstancedMesh(hgG, new THREE.MeshLambertMaterial({ color: 0x2e4a37, side: THREE.DoubleSide }), hangars.length);
   hangars.forEach(([x, z, a], i) => {
-    q.setFromAxisAngle(Y, a); M.compose(p.set(x, 0, z), q, s1); hg.setMatrixAt(i, M);
+    q.setFromAxisAngle(Y, a); M.compose(p.set(x, G(x, z), z), q, s1); hg.setMatrixAt(i, M);
     const fx = Math.sin(a), fz = Math.cos(a), rx = fz, rz = -fx, C = [[1.05, 1.25], [1.05, -1.25], [-1.05, -1.25], [-1.05, 1.25]].map(([u, v]) => [x + rx * u + fx * v, z + rz * u + fz * v]);
     for (let k = 0; k < 4; k++) { const A = C[k], B = C[(k + 1) % 4]; W.wallGrid.addBox(Math.min(A[0], B[0]) - 1, Math.min(A[1], B[1]) - 1, Math.max(A[0], B[0]) + 1, Math.max(A[1], B[1]) + 1, [A[0], A[1], B[0], B[1]]); }
   });
@@ -1758,7 +1816,7 @@ function buildParkedCars(W, roads) {
   });
   const binG = new THREE.CylinderGeometry(0.3, 0.3, 1.0, 8); binG.translate(0, 0.5, 0);
   const binM = new THREE.InstancedMesh(binG, lam(0x18191b), bins.length);
-  bins.forEach(([x, z], i) => { M.compose(p.set(x, 0, z), q.identity(), s1); binM.setMatrixAt(i, M); W.wallGrid.addBox(x - 0.4, z - 0.4, x + 0.4, z + 0.4, [x, z, x, z]); });
+  bins.forEach(([x, z], i) => { M.compose(p.set(x, G(x, z), z), q.identity(), s1); binM.setMatrixAt(i, M); W.wallGrid.addBox(x - 0.4, z - 0.4, x + 0.4, z + 0.4, [x, z, x, z]); });
   binM.castShadow = true; scene.add(binM);
 }
 
@@ -1819,6 +1877,7 @@ PHYS.allowSleep = true;
 {
   // cannon 0.6's default collision mask is group 1 only; the ground and walls must also accept ragdolls (group 2)
   const ground = new CANNON.Body({ mass: 0, shape: new CANNON.Plane(), collisionFilterMask: 3 });
+  window.__physGround = ground;
   ground.quaternion.setFromAxisAngle(new CANNON.Vec3(1, 0, 0), -Math.PI / 2);
   PHYS.addBody(ground);
 }
@@ -1989,14 +2048,14 @@ function stepShots(dt) {
       }
     }
     // the same capsule test against police officers and adult pedestrians
-    const capsule = (ax, az, y0, r) => { const sx = nx - s.x, sz = nz - s.z, L = sx * sx + sz * sz, t = L ? clamp(((ax - s.x) * sx + (az - s.z) * sz) / L, 0, 1) : 0; const py = s.y + (ny - s.y) * t; return Math.hypot(s.x + sx * t - ax, s.z + sz * t - az) < r && py > y0 && py < y0 + 1.8; };
+    const capsule = (ax, az, y0, r) => { const sx = nx - s.x, sz = nz - s.z, L = sx * sx + sz * sz, t = L ? clamp(((ax - s.x) * sx + (az - s.z) * sz) / L, 0, 1) : 0; const py = s.y + (ny - s.y) * t, gy = y0 + G(ax, az); return Math.hypot(s.x + sx * t - ax, s.z + sz * t - az) < r && py > gy && py < gy + 1.8; };
     const sp = Math.hypot(s.vx, s.vz) || 1;
     if (!hit) for (const of of police) if (capsule(of.x, of.z, 0, 0.5)) { hitOfficer(of, s.W.dmg, s.vx / sp, s.vz / sp, s.W.knock); hit = true; break; }
     if (!hit) for (const mv of movers) if (mv.kind === 'ped' && !mv.child && capsule(mv.mesh.position.x, mv.mesh.position.z, 0, 0.45)) { hitCivilian(mv, s.W.dmg, s.vx / sp, s.vz / sp, s.W.knock); hit = true; break; }
     if (!hit) for (const rd of ragdolls) { if (rd.keep) continue; const t = rd.parts[0].body.position; if (Math.hypot(t.x - nx, t.z - nz) < 0.6 && Math.abs(t.y - ny) < 0.8) { ragdollHit(rd, s.vx / sp, s.vz / sp, s.W.knock * 0.8); hit = true; break; } }
     if (!hit) {
       const b = world.buildingAt(nx, nz);
-      if ((b && ny < b.h) || ny < 0) hit = true;
+      if ((b && ny < b.h) || ny < G(nx, nz)) hit = true;
       for (const o of physObjs) if (!hit && Math.hypot(o.body.position.x - nx, o.body.position.z - nz) < 0.6 && Math.abs(o.body.position.y - ny) < 0.9) {
         o.body.wakeUp(); const k = s.W.knock * 6; o.body.applyImpulse(new CANNON.Vec3(s.vx / 75 * k, 2, s.vz / 75 * k), o.body.position); hit = true;
       }
@@ -2138,6 +2197,18 @@ function ragdollify(ch, vel, keep = false) {
   addStaticWalls(parts[0].body.position.x, parts[0].body.position.z);
   return rd;
 }
+function buildPhysTerrain() {
+  if (!TERR) return;
+  window.__physGround.position.y = TERR.min - 1;
+  const st = 4, nx = Math.floor((TERR.nx - 1) * TERR.step / st) + 1, nz = Math.floor((TERR.nz - 1) * TERR.step / st) + 1, data = [];
+  // cannon heightfields lie in local XY with height on Z; rotated -90 deg about X, local y=j maps to world z = top - j*step
+  for (let i = 0; i < nx; i++) { const col = []; for (let j = 0; j < nz; j++) col.push(G(TERR.x0 + i * st, TERR.z0 + (nz - 1 - j) * st) - 0.04); data.push(col); }
+  const body = new CANNON.Body({ mass: 0, collisionFilterMask: 3 });
+  body.addShape(new CANNON.Heightfield(data, { elementSize: st }));
+  body.quaternion.setFromAxisAngle(new CANNON.Vec3(1, 0, 0), -Math.PI / 2);
+  body.position.set(TERR.x0, 0, TERR.z0 + (nz - 1) * st);
+  PHYS.addBody(body);
+}
 // Static wall boxes for the physics world, created around wherever bodies start to fall.
 const staticWalls = new Set();
 function addStaticWalls(x, z) {
@@ -2146,7 +2217,7 @@ function addStaticWalls(x, z) {
     if (len < 0.3 || sg.dead || staticWalls.has(sg)) continue;
     staticWalls.add(sg);
     const hh = h || 1.5, body = new CANNON.Body({ mass: 0, shape: new CANNON.Box(new CANNON.Vec3(len / 2, hh / 2, 0.15)), collisionFilterMask: 3 });
-    body.position.set((ax + bx) / 2, hh / 2, (az + bz) / 2);
+    body.position.set((ax + bx) / 2, G((ax + bx) / 2, (az + bz) / 2) + hh / 2, (az + bz) / 2);
     body.quaternion.setFromAxisAngle(new CANNON.Vec3(0, 1, 0), Math.atan2(-(bz - az), bx - ax));
     PHYS.addBody(body);
   }
@@ -2337,7 +2408,7 @@ function spawnOfficer() {
 // clear line of sight between two points at chest height (buildings block it)
 function lineOfSight(ax, az, bx, bz) {
   const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 1.2);
-  for (let i = 1; i < n; i++) { const t = i / n, b = world.buildingAt(lerp(ax, bx, t), lerp(az, bz, t)); if (b && b.h > 1.3) return false; }
+  for (let i = 1; i < n; i++) { const t = i / n, b = world.buildingAt(lerp(ax, bx, t), lerp(az, bz, t)); if (b && b.h - (b.base || 0) > 1.3) return false; }
   return true;
 }
 const copShots = [];
@@ -2360,7 +2431,7 @@ function armedTick(of, dt, dx, dz, d) {
   of.laser.visible = sees && of.aim > 0.2;
   if (of.laser.visible) {
     const a = new THREE.Vector3(); u.muzzle.getWorldPosition(a);
-    const pa = of.laser.geometry.attributes.position; pa.setXYZ(0, a.x, a.y, a.z); pa.setXYZ(1, player.x, 1.25, player.z); pa.needsUpdate = true; of.laser.geometry.computeBoundingSphere();
+    const pa = of.laser.geometry.attributes.position; pa.setXYZ(0, a.x, a.y, a.z); pa.setXYZ(1, player.x, G(player.x, player.z) + 1.25, player.z); pa.needsUpdate = true; of.laser.geometry.computeBoundingSphere();
   }
   return [mx, mz, sees];
 }
@@ -2372,7 +2443,7 @@ function poseAim(of) {
 }
 function copFire(of) {
   const u = of.mesh.userData, a = new THREE.Vector3(); u.muzzle.getWorldPosition(a);
-  const tx = player.x, tz = player.z, ty = 1.1, d = Math.hypot(tx - a.x, tz - a.z) || 1;
+  const tx = player.x, tz = player.z, ty = G(player.x, player.z) + 1.1, d = Math.hypot(tx - a.x, tz - a.z) || 1;
   const sp = 0.035 + Math.min(0.08, player.speed * 0.008) + (veh.active ? 0.03 : 0); // harder to hit you on the move
   const ang = Math.atan2(tx - a.x, tz - a.z) + (Math.random() - 0.5) * sp * 2, pitch = (ty - a.y) / d + (Math.random() - 0.5) * sp;
   const V = 90, m = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.7), flashMat);
@@ -2389,13 +2460,14 @@ function copShotsTick(dt) {
     const sx = nx - s.x, sz = nz - s.z, L = sx * sx + sz * sz, t = L ? clamp(((player.x - s.x) * sx + (player.z - s.z) * sz) / L, 0, 1) : 0;
     const px = s.x + sx * t, pz = s.z + sz * t, py = s.y + (ny - s.y) * t;
     const r = veh.active ? VSPEC[veh.active.kind].half[0] + 0.4 : 0.42;
-    if (combat.state !== 'dead' && Math.hypot(px - player.x, pz - player.z) < r && py > 0 && py < 1.9) { hit = true; const sp = Math.hypot(s.vx, s.vz) || 1; shotPlayer(s.vx / sp, s.vz / sp); }
+    const g0 = G(player.x, player.z);
+    if (combat.state !== 'dead' && Math.hypot(px - player.x, pz - player.z) < r && py > g0 && py < g0 + 1.9) { hit = true; const sp = Math.hypot(s.vx, s.vz) || 1; shotPlayer(s.vx / sp, s.vz / sp); }
     if (!hit) for (const mv of movers) {
       if (mv.kind !== 'ped' || mv.child) continue;
       const o = mv.mesh.position, tt = L ? clamp(((o.x - s.x) * sx + (o.z - s.z) * sz) / L, 0, 1) : 0;
-      if (Math.hypot(s.x + sx * tt - o.x, s.z + sz * tt - o.z) < 0.4 && s.y + (ny - s.y) * tt < 1.8) { const sp = Math.hypot(s.vx, s.vz) || 1; hitCivilian(mv, 2, s.vx / sp, s.vz / sp, 4, 'police'); hit = true; break; }
+      if (Math.hypot(s.x + sx * tt - o.x, s.z + sz * tt - o.z) < 0.4 && s.y + (ny - s.y) * tt < o.y + 1.8) { const sp = Math.hypot(s.vx, s.vz) || 1; hitCivilian(mv, 2, s.vx / sp, s.vz / sp, 4, 'police'); hit = true; break; }
     }
-    if (!hit) { const b = world.buildingAt(nx, nz); if ((b && ny < b.h) || ny < 0) hit = true; }
+    if (!hit) { const b = world.buildingAt(nx, nz); if ((b && ny < b.h) || ny < G(nx, nz)) hit = true; }
     s.x = nx; s.y = ny; s.z = nz; s.life -= dt; s.m.position.set(nx, ny, nz);
     if (hit || s.life <= 0) { scene.remove(s.m); s.m.geometry.dispose(); copShots.splice(i, 1); }
   }
@@ -2461,7 +2533,7 @@ function policeTick(dt) {
     { const ex = of.x - player.x, ez = of.z - player.z, ed = Math.hypot(ex, ez); if (ed < 1.0 && ed > 1e-3 && !player.rag) { of.x = player.x + ex / ed * 1.0; of.z = player.z + ez / ed * 1.0; } }
     const sp = Math.hypot(of.vx, of.vz);
     if (sp > 0.3) of.face = angLerp(of.face, Math.atan2(of.vx, of.vz), 1 - Math.exp(-dt * 10));
-    of.mesh.position.set(of.x, 0, of.z); of.mesh.rotation.y = of.face;
+    of.mesh.position.set(of.x, G(of.x, of.z), of.z); of.mesh.rotation.y = of.face;
     animChar(of.mesh, sp, dt);
     if (of.swing > 0) poseBaton(of);
     if (of.armed && of.aim > 0.15 && of.stun <= 0) poseAim(of);
@@ -2506,7 +2578,7 @@ function landBaton(of, nx, nz) {
     for (let i = 0; i < 6; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.45), i % 2 ? m : m2); b.rotation.set(i * 0.5, i * 1.05, 0); hitFx.add(b); }
     scene.add(hitFx);
   }
-  hitFx.position.set(player.x, 1.75, player.z); hitFx.userData.t = 0.22; hitFx.visible = true;
+  hitFx.position.set(player.x, G(player.x, player.z) + 1.75, player.z); hitFx.userData.t = 0.22; hitFx.visible = true;
 }
 function hitFxTick(dt) {
   if (!hitFx || !hitFx.visible) return;
@@ -2598,7 +2670,7 @@ function stepDogs(dt) {
         d.x = lerp(d.x, tx, k); d.z = lerp(d.z, tz, k);
         const spd = Math.hypot(d.x - px, d.z - pz) / Math.max(dt, 1e-3);
         d.face = angLerp(d.face, spd > 0.5 ? Math.atan2(d.x - px, d.z - pz) : Math.atan2(player.x - d.x, player.z - d.z), 1 - Math.exp(-dt * 8));
-        d.mesh.position.set(d.x, 0, d.z); d.mesh.rotation.y = d.face; animDog(d.mesh, spd, dt);
+        d.mesh.position.set(d.x, G(d.x, d.z), d.z); d.mesh.rotation.y = d.face; animDog(d.mesh, spd, dt);
         d.barkT = (d.barkT ?? 0.5) - dt;
         if (d.barkT <= 0 && Math.hypot(player.x - d.x, player.z - d.z) < 18) { d.barkT = 2.5 + Math.random() * 3; say(d.mesh, 'bark', { dur: 1.4 }); d.mesh.userData.head.rotation.x = -0.4; }
       } else animDog(d.mesh, 0, dt);
@@ -2611,7 +2683,7 @@ function stepDogs(dt) {
     d.x = lerp(d.x, tx, k); d.z = lerp(d.z, tz, k);
     const sp = Math.hypot(d.x - px, d.z - pz) / Math.max(dt, 1e-3);
     if (sp > 0.2) d.face = angLerp(d.face, Math.atan2(d.x - px, d.z - pz), 1 - Math.exp(-dt * 10));
-    d.mesh.position.set(d.x, 0, d.z); d.mesh.rotation.y = d.face;
+    d.mesh.position.set(d.x, G(d.x, d.z), d.z); d.mesh.rotation.y = d.face;
     animDog(d.mesh, sp, dt);
   }
 }
@@ -2647,7 +2719,7 @@ const bloodGeos = [0, 1, 2, 3, 4, 5].map((k) => { const g = new THREE.PlaneGeome
 const dropGeo = new THREE.BoxGeometry(0.07, 0.07, 0.07), dropMat = new THREE.MeshBasicMaterial({ color: 0x8a1020 });
 function bloodDecal(x, z, size, grow = 0) {
   const m = new THREE.Mesh(bloodGeos[Math.floor(Math.random() * 6)], bloodMat);
-  m.position.set(x, 0.125 + Math.random() * 0.004, z); m.rotation.y = Math.random() * 6.283; m.scale.setScalar(grow ? 0.2 : size);
+  m.position.set(x, G(x, z) + 0.125 + Math.random() * 0.004, z); m.rotation.y = Math.random() * 6.283; m.scale.setScalar(grow ? 0.2 : size);
   m.receiveShadow = true; scene.add(m);
   blood.decals.push(m); if (blood.decals.length > BLOOD_MAX) scene.remove(blood.decals.shift());
   if (grow) blood.pools.push({ m, size, t: 0, grow });
@@ -2691,7 +2763,7 @@ function bloodTick(dt) {
   for (let i = blood.drops.length - 1; i >= 0; i--) {
     const d = blood.drops[i]; d.vy -= 9.8 * dt;
     d.m.position.x += d.vx * dt; d.m.position.y += d.vy * dt; d.m.position.z += d.vz * dt;
-    if (d.m.position.y <= 0.13) { scene.remove(d.m); blood.drops.splice(i, 1); if (Math.random() < 0.6) bloodDecal(d.m.position.x, d.m.position.z, 0.25 + Math.random() * 0.35); }
+    if (d.m.position.y <= G(d.m.position.x, d.m.position.z) + 0.13) { scene.remove(d.m); blood.drops.splice(i, 1); if (Math.random() < 0.6) bloodDecal(d.m.position.x, d.m.position.z, 0.25 + Math.random() * 0.35); }
   }
   for (let i = blood.pools.length - 1; i >= 0; i--) {
     const p = blood.pools[i]; p.t += dt;
@@ -2762,7 +2834,7 @@ function makeMoped(col) {
 }
 const VSPEC = { car: { half: [0.92, 2.17], max: 31, accel: 14, steer: 2.0, rev: 8, seatY: 0 }, moped: { half: [0.35, 0.85], max: 21, accel: 12, steer: 2.7, rev: 4, seatY: 0.78 } };
 function addDrivable(mesh, kind, x, z, h) {
-  const d = { mesh, kind, x, z, h, v: 0, segs: [] }; mesh.position.set(x, 0, z); mesh.rotation.y = h;
+  const d = { mesh, kind, x, z, h, v: 0, segs: [] }; mesh.position.set(x, G(x, z), z); mesh.rotation.order = 'YXZ'; mesh.rotation.y = h;
   if (!mesh.parent) scene.add(mesh);
   drivables.push(d); solidify(d); return d;
 }
@@ -2867,14 +2939,17 @@ function driveTick(dt, ix, iy, boost) {
     if (sp > 3.5) { say(of.mesh, 'hit', { cop: true }); hitOfficer(of, 99, fx * Math.sign(d.v), fz * Math.sign(d.v), sp * 0.7); }
   }
   for (const rd of ragdolls) { if (rd.keep) continue; const t = rd.parts[0].body.position; if (Math.hypot(t.x - d.x, t.z - d.z) < S.half[1] && sp > 2) ragdollHit(rd, fx * Math.sign(d.v), fz * Math.sign(d.v), sp * 0.5); }
-  d.mesh.position.set(d.x, 0, d.z); d.mesh.rotation.y = d.h;
+  // sit on the slope: pitch from the ground under the front and back wheels
+  const hz2 = S.half[1] * 0.8, gF = G(d.x + Math.sin(d.h) * hz2, d.z + Math.cos(d.h) * hz2), gB = G(d.x - Math.sin(d.h) * hz2, d.z - Math.cos(d.h) * hz2);
+  d.mesh.rotation.order = 'YXZ';
+  d.mesh.position.set(d.x, (gF + gB) / 2, d.z); d.mesh.rotation.y = d.h; d.mesh.rotation.x = -Math.atan2(gF - gB, hz2 * 2);
   d.mesh.rotation.z = d.kind === 'moped' ? clamp(-steer * 0.12, -0.35, 0.35) : 0;
   player.x = d.x; player.z = d.z; player.face = d.h; player.speed = 0;
   // the player rides the moped; inside a car they're hidden
   const pm = player.mesh, u = pm.userData;
   if (d.kind === 'car') pm.visible = false;
   else {
-    pm.visible = true; pm.position.set(d.x - Math.sin(d.h) * 0.2, S.seatY - 0.55, d.z - Math.cos(d.h) * 0.2); pm.rotation.set(0, d.h, d.mesh.rotation.z);
+    pm.visible = true; pm.position.set(d.x - Math.sin(d.h) * 0.2, d.mesh.position.y + S.seatY - 0.55, d.z - Math.cos(d.h) * 0.2); pm.rotation.order = 'YXZ'; pm.rotation.set(d.mesh.rotation.x, d.h, d.mesh.rotation.z);
     u.legs.forEach((l) => (l.rotation.x = -1.35)); u.knees.forEach((k) => (k.rotation.x = 1.45)); u.arms.forEach((a) => (a.rotation.x = -1.1)); u.elbows.forEach((e) => (e.rotation.x = -0.3));
     u.hips.rotation.set(0.25, 0, 0); u.hips.position.y = 0.66;
   }
@@ -2924,7 +2999,7 @@ function frame(now) {
   }
   resolveContacts(dt);
   const pm = player.mesh;
-  if (!player.rag && !veh.active) { pm.position.set(player.x, 0, player.z); pm.rotation.set(0, player.face, 0); animChar(pm, player.speed, dt, player.turn || 0); }
+  if (!player.rag && !veh.active) { pm.position.set(player.x, G(player.x, player.z), player.z); pm.rotation.set(0, player.face, 0); animChar(pm, player.speed, dt, player.turn || 0); }
   bloodTick(dt); bubbleTick(dt); hitFxTick(dt);
   if (player.kx || player.kz) {
     [player.x, player.z] = moveSolid(world, player.x, player.z, player.kx * dt, player.kz * dt);
@@ -2963,7 +3038,8 @@ function frame(now) {
     const [x, z, dx, dz] = sampleAt(mv.P, mv.cum, mv.d);
     const tx = dx * mv.dir, tz = dz * mv.dir;
     const lx = tz, lz = -tx; // left of travel (UK keeps left)
-    mv.mesh.position.set(x + lx * mv.offset, 0, z + lz * mv.offset);
+    mv.mesh.position.set(x + lx * mv.offset, G(x + lx * mv.offset, z + lz * mv.offset), z + lz * mv.offset);
+    if (mv.kind === 'bus' || mv.kind === 'car') { const hz2 = mv.half[1] * 0.8, gF = G(mv.mesh.position.x + Math.sin(mv.heading) * hz2, mv.mesh.position.z + Math.cos(mv.heading) * hz2), gB = G(mv.mesh.position.x - Math.sin(mv.heading) * hz2, mv.mesh.position.z - Math.cos(mv.heading) * hz2); mv.mesh.rotation.order = 'YXZ'; mv.mesh.position.y = (gF + gB) / 2; mv.mesh.rotation.x = -Math.atan2(gF - gB, hz2 * 2); }
     mv.heading = angLerp(mv.heading, Math.atan2(tx, tz), 1 - Math.exp(-dt * (mv.kind === 'ped' ? 8 : 3)));
     mv.mesh.rotation.y = mv.heading;
     if (mv.kind === 'ped') animChar(mv.mesh, mv.cur, dt);
@@ -2971,13 +3047,13 @@ function frame(now) {
   }
   stepDogs(dt);
   // camera: crane upwards until the line of sight to the player clears the buildings
-  const ox = player.x, oy = 1.4, oz = player.z;
+  const ox = player.x, oy = G(player.x, player.z) + 1.4, oz = player.z;
   const blockedAt = (yaw, pitch, dist) => {
     const cp = Math.cos(pitch), dx = Math.sin(yaw) * cp * dist, dy = Math.sin(pitch) * dist, dz = Math.cos(yaw) * cp * dist;
     for (let s = 0.8; s < dist; s += 0.7) {
       const t = s / dist, px = ox + dx * t, pz = oz + dz * t, py = oy + dy * t, b = world.buildingAt(px, pz);
       if (b && py < b.h + 0.4) return s;
-      if (s > 2) for (const [tx, tz, sc] of world.treeGrid.near(px, pz)) if (py > 2.4 * sc && py < 7 * sc && Math.hypot(px - tx, pz - tz) < 2.3 * sc) return s;
+      if (s > 2) for (const [tx, tz, sc] of world.treeGrid.near(px, pz)) if (py - G(tx, tz) > 2.4 * sc && py - G(tx, tz) < 7 * sc && Math.hypot(px - tx, pz - tz) < 2.3 * sc) return s;
     }
     return -1;
   };
@@ -2995,13 +3071,13 @@ function frame(now) {
   const tx = ox + Math.sin(cam.yaw) * cp * cam.effDist, ty = oy + sp * cam.effDist, tz = oz + Math.cos(cam.yaw) * cp * cam.effDist;
   const k = 1 - Math.exp(-dt * 12);
   cam.x = lerp(cam.x, tx, k); cam.y = lerp(cam.y, ty, k); cam.z = lerp(cam.z, tz, k);
-  const cx = cam.x, cy = Math.max(0.6, cam.y), cz = cam.z;
+  const cx = cam.x, cy = Math.max(G(cam.x, cam.z) + 0.6, cam.y), cz = cam.z;
   camera.position.set(cx, cy, cz);
   if (cam.shake > 0) { cam.shake -= dt; const a = cam.shake * 0.5; camera.position.x += (Math.random() - 0.5) * a; camera.position.y += (Math.random() - 0.5) * a; camera.position.z += (Math.random() - 0.5) * a; }
   sky.position.copy(camera.position);
-  camera.lookAt(tmpV.set(player.x, 1.3, player.z));
-  sun.position.set(player.x + SUN_DIR.x * 150, SUN_DIR.y * 150, player.z + SUN_DIR.z * 150);
-  sun.target.position.set(player.x, 0, player.z); sun.target.updateMatrixWorld();
+  camera.lookAt(tmpV.set(player.x, oy - 0.1, player.z));
+  sun.position.set(player.x + SUN_DIR.x * 150, G(player.x, player.z) + SUN_DIR.y * 150, player.z + SUN_DIR.z * 150);
+  sun.target.position.set(player.x, G(player.x, player.z), player.z); sun.target.updateMatrixWorld();
 
   // HUD (throttled)
   if (now > hudT) {
@@ -3048,7 +3124,9 @@ async function start(saved) {
   status.textContent = `${D.buildings.length.toLocaleString()} buildings · ${D.roads.length.toLocaleString()} streets and paths`;
   try { await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 2500))]); } catch {}
   await new Promise((r) => setTimeout(r, 30));
+  await loadTerrain();
   world = build(D);
+  buildPhysTerrain();
   console.log('cambers stats', JSON.stringify(world.stats));
   seed = 99;
   // buses carry real Camberwell route numbers; cars share the main roads
@@ -3087,6 +3165,6 @@ $('start').addEventListener('click', () => {
 window.claude?.hot?.snapshot?.(() => ({ pos: [player.x, player.z, player.face, cam.yaw] }));
 requestAnimationFrame(frame);
 window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
-window.__cambers = { player, cam, get world() { return world; }, copShots, veh, drivables, enterVehicle, exitVehicle, blood, bubbles, combat, wanted, police, ragdolls, spawnAlien, get ufo() { return ufo; }, dogs, physObjs, movers, toXZ, teleport, renderer, scene };
+window.__cambers = { player, cam, get world() { return world; }, G, hitCivilian, copShots, veh, drivables, enterVehicle, exitVehicle, blood, bubbles, combat, wanted, police, ragdolls, spawnAlien, get ufo() { return ufo; }, dogs, physObjs, movers, toXZ, teleport, renderer, scene };
 })();
 </script>
