@@ -2189,6 +2189,83 @@ function makeOfficer() {
   o.traverse((m) => { if (m.isMesh) m.castShadow = true; });
   return o;
 }
+// ---------- police navigation: run straight when there's a clear line, otherwise follow the streets ----------
+let NAV = null;
+function buildNav(W) {
+  const idx = new Map(), xs = [], zs = [], adj = [];
+  const node = (x, z) => { const k = Math.round(x * 2) + ',' + Math.round(z * 2); let i = idx.get(k); if (i === undefined) { i = xs.length; idx.set(k, i); xs.push(x); zs.push(z); adj.push([]); } return i; };
+  for (const r of W.roads) {
+    let prev = -1;
+    for (const [x, z] of r.P) {
+      const i = node(x, z);
+      if (prev >= 0 && prev !== i) { const w = Math.hypot(xs[i] - xs[prev], zs[i] - zs[prev]); adj[i].push(prev, w); adj[prev].push(i, w); }
+      prev = i;
+    }
+  }
+  const grid = new Grid(25);
+  for (let i = 0; i < xs.length; i++) if (!W.insideBuilding(xs[i], zs[i])) grid.addBox(xs[i], zs[i], xs[i], zs[i], i);
+  NAV = { xs, zs, adj, grid };
+}
+function navNearest(x, z, maxR = 2) {
+  let best = -1, bd = 1e9;
+  for (let r = 0; r <= maxR && best < 0; r++) for (let gx = -r; gx <= r; gx++) for (let gz = -r; gz <= r; gz++) for (const i of NAV.grid.near(x + gx * 25, z + gz * 25)) {
+    const d = Math.hypot(NAV.xs[i] - x, NAV.zs[i] - z); if (d < bd) { bd = d; best = i; }
+  }
+  return best;
+}
+function navPath(a, b) {
+  const { xs, zs, adj } = NAV, n = xs.length;
+  const g = new Float32Array(n).fill(Infinity), came = new Int32Array(n).fill(-1), closed = new Uint8Array(n);
+  const heap = []; // binary heap of [f, node]
+  const push = (f, i) => { heap.push([f, i]); let k = heap.length - 1; while (k > 0) { const p = (k - 1) >> 1; if (heap[p][0] <= heap[k][0]) break; [heap[p], heap[k]] = [heap[k], heap[p]]; k = p; } };
+  const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let k = 0; for (;;) { const l = 2 * k + 1, r = l + 1; let m = k; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === k) break; [heap[m], heap[k]] = [heap[k], heap[m]]; k = m; } } return top; };
+  g[a] = 0; push(0, a);
+  let it = 0;
+  while (heap.length && it++ < 20000) {
+    const [, i] = pop(); if (closed[i]) continue; closed[i] = 1;
+    if (i === b) break;
+    const ad = adj[i];
+    for (let k = 0; k < ad.length; k += 2) {
+      const j = ad[k], ng = g[i] + ad[k + 1];
+      if (ng < g[j]) { g[j] = ng; came[j] = i; push(ng + Math.hypot(xs[j] - xs[b], zs[j] - zs[b]), j); }
+    }
+  }
+  if (a !== b && came[b] < 0) return null;
+  const path = []; for (let i = b; i >= 0; i = came[i]) { path.push([xs[i], zs[i]]); if (i === a) break; }
+  return path.reverse();
+}
+// Direction an officer should run in to reach (tx, tz)
+function chaseVector(of, dt, tx, tz) {
+  const dx = tx - of.x, dz = tz - of.z, d = Math.hypot(dx, dz) || 1;
+  if (d < 45 && lineOfSight(of.x, of.z, tx, tz)) { of.path = null; return [dx / d, dz / d]; }
+  of.repath = (of.repath ?? 0) - dt;
+  if (!of.path || of.repath <= 0) {
+    of.repath = 1.5;
+    const a = navNearest(of.x, of.z), b = navNearest(tx, tz);
+    of.path = a >= 0 && b >= 0 ? navPath(a, b) : null; of.pi = 0;
+  }
+  if (of.path) {
+    // aim for the furthest of the next few waypoints that's in clear view
+    while (of.pi < of.path.length - 1 && Math.hypot(of.path[of.pi][0] - of.x, of.path[of.pi][1] - of.z) < 2.5) of.pi++;
+    for (let k = Math.min(of.path.length - 1, of.pi + 4); k > of.pi; k--) if (lineOfSight(of.x, of.z, of.path[k][0], of.path[k][1])) { of.pi = k; break; }
+    const [wx, wz] = of.path[Math.min(of.pi, of.path.length - 1)], ex = wx - of.x, ez = wz - of.z, ed = Math.hypot(ex, ez);
+    if (ed > 0.5) return [ex / ed, ez / ed];
+  }
+  return [dx / d, dz / d];
+}
+// a spot on the street network some distance from the player, out of their line of sight if possible
+function navSpawnPoint(rMin, rMax, hidden) {
+  const cands = [];
+  for (let gx = -3; gx <= 3; gx++) for (let gz = -3; gz <= 3; gz++) for (const i of NAV.grid.near(player.x + gx * 25, player.z + gz * 25)) {
+    const d = Math.hypot(NAV.xs[i] - player.x, NAV.zs[i] - player.z); if (d >= rMin && d <= rMax) cands.push(i);
+  }
+  for (let t = 0; t < 25 && cands.length; t++) {
+    const i = cands[Math.floor(Math.random() * cands.length)];
+    if (!hidden || !lineOfSight(NAV.xs[i], NAV.zs[i], player.x, player.z)) return [NAV.xs[i], NAV.zs[i]];
+  }
+  return cands.length ? [NAV.xs[cands[0]], NAV.zs[cands[0]]] : null;
+}
+
 // Armed response: black kit, baseball cap, carbine held across the chest
 function makeArmedOfficer() {
   const o = makeChar({ top: 0x15161c, sleeve: 0x15161c, legs: 0x1b1d26, skin: pick(PALETTE.skin), hair: 0x1b1410, shoe: 0x0c0c0e });
@@ -2207,9 +2284,9 @@ function makeArmedOfficer() {
 }
 function spawnOfficer() {
   const armedWanted = [0, 0, 0, 0, 2, 4][wanted.stars], armed = police.filter((o) => o.armed).length < armedWanted;
-  for (let t = 0; t < 30; t++) {
-    const a = rnd() * 6.283, r = 40 + rnd() * 25, x = player.x + Math.cos(a) * r, z = player.z + Math.sin(a) * r;
-    if (world.insideBuilding(x, z) || world.onCarriageway(x, z, 0)) continue;
+  {
+    const sp = navSpawnPoint(40, 70, true); if (!sp) return;
+    const [x, z] = sp;
     const mesh = armed ? makeArmedOfficer() : makeOfficer(); scene.add(mesh);
     police.push({ mesh, x, z, hp: armed ? 5 : 4, vx: 0, vz: 0, face: 0, atk: 1, stun: 0, speed: (armed ? 5.0 : 5.6) + wanted.stars * 0.35, armed, aim: 0, burst: 0, fireCd: 1 });
     if (armed && !police.some((o) => o.armed && o !== police[police.length - 1])) toast('<b>Armed police deployed</b>They shoot from range. Break line of sight.', 2600);
@@ -2229,9 +2306,9 @@ function armedTick(of, dt, dx, dz, d) {
   const u = of.mesh.userData;
   // hold a firing distance of 9-20 m, close in if further, back off if you rush them
   let mx = 0, mz = 0;
-  if (d > 20) { mx = dx / d * of.speed; mz = dz / d * of.speed; }
-  else if (d < 7) { mx = -dx / d * 2.6; mz = -dz / d * 2.6; }
   const sees = d < 30 && lineOfSight(of.x, of.z, player.x, player.z) && !player.rag;
+  if (d > 20 || !sees) { const [ux, uz] = chaseVector(of, dt, player.x, player.z); mx = ux * of.speed; mz = uz * of.speed; }
+  else if (d < 7) { mx = -dx / d * 2.6; mz = -dz / d * 2.6; }
   of.aim = sees ? of.aim + dt : Math.max(0, of.aim - dt * 2);
   of.fireCd -= dt;
   if (sees) { of.face = angLerp(of.face, Math.atan2(dx, dz), 1 - Math.exp(-dt * 10)); if (d <= 20) { mx *= 0.3; mz *= 0.3; } }
@@ -2319,16 +2396,22 @@ function policeTick(dt) {
         of.swing -= dt; of.face = angLerp(of.face, Math.atan2(dx, dz), 1 - Math.exp(-dt * 14));
         if (!of.struck && of.swing < BATON.strike) { of.struck = true; if (d < 1.9 && !player.rag && !veh.active && !(player.iframes > 0)) landBaton(of, dx / d, dz / d); else say(of.mesh, 'miss', { cop: true }); }
       }
-      else if (d > reach) { mx = dx / d * of.speed; mz = dz / d * of.speed; }
+      else if (d > reach) { const [ux, uz] = chaseVector(of, dt, player.x, player.z); mx = ux * of.speed; mz = uz * of.speed; }
       else if (veh.active) { if (Math.abs(veh.active.v) < 1.5 && of.atk <= 0) { of.atk = 1; say(of.mesh, 'car', { cop: true }); exitVehicle(); hurt(6, 'police'); } }
       else if (of.atk <= 0 && player.down <= 0) { of.swing = BATON.total; of.struck = false; of.atk = 1.25; }
       of.talkT = (of.talkT ?? 1 + Math.random() * 2) - dt;
       if (of.talkT <= 0 && d < 32 && !of.swing) { of.talkT = 4 + Math.random() * 5; say(of.mesh, veh.active ? 'car' : 'chase', { cop: true }); }
     }
     // plant feet when in range (no sliding into the player), otherwise accelerate into the chase
+    if (of.side > 0) { of.side -= dt; const ca = Math.cos(of.sideA), sa = Math.sin(of.sideA); [mx, mz] = [mx * ca - mz * sa, mx * sa + mz * ca]; }
     const kv = 1 - Math.exp(-dt * (mx || mz ? 6 : 16));
     of.vx = lerp(of.vx, mx, kv); of.vz = lerp(of.vz, mz, kv);
+    const ox = of.x, oz = of.z;
     [of.x, of.z] = moveSolid(world, of.x, of.z, of.vx * dt, of.vz * dt);
+    const want = Math.hypot(mx, mz) * dt, got = Math.hypot(of.x - ox, of.z - oz);
+    if (want > 0.02 && got < want * 0.3) of.stuck = (of.stuck || 0) + dt; else of.stuck = Math.max(0, (of.stuck || 0) - dt * 2);
+    if (of.stuck > 0.4 && !(of.side > 0)) { of.side = 0.7; of.sideA = (Math.random() < 0.5 ? -1 : 1) * 1.25; }
+    if (of.stuck > 4 && d > 15 && !lineOfSight(of.x, of.z, player.x, player.z)) { const sp = navSpawnPoint(25, 45, true); if (sp) { [of.x, of.z] = sp; of.path = null; } of.stuck = 0; }
     { const ex = of.x - player.x, ez = of.z - player.z, ed = Math.hypot(ex, ez); if (ed < 1.0 && ed > 1e-3 && !player.rag) { of.x = player.x + ex / ed * 1.0; of.z = player.z + ez / ed * 1.0; } }
     const sp = Math.hypot(of.vx, of.vz);
     if (sp > 0.3) of.face = angLerp(of.face, Math.atan2(of.vx, of.vz), 1 - Math.exp(-dt * 10));
@@ -2878,6 +2961,7 @@ async function start(saved) {
     .forEach((r) => addMover(makeCar(pick(CAR_COLS)), r.P, 9 + rnd() * 3, Math.min(2.0, r.w / 4), 'car', { half: [0.92, 2.17] }));
   spawnPeople(world);
   spawnMopeds(world);
+  buildNav(world);
   $('bloodBtn').textContent = 'Blood: ' + (blood.on ? 'On' : 'Off');
   buildMini(world);
   buildPlaces();
