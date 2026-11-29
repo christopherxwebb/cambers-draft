@@ -2330,8 +2330,11 @@ function ragdollify(ch, vel, keep = false) {
   const rd = { ch, parts, cons, age: 0, keep };
   ragdolls.push(rd);
   // bodies stay where they fall; only the oldest far-away ones are cleared once there are a lot
-  const npc = ragdolls.filter((r) => !r.keep);
-  if (npc.length > 40) { const far = npc.find((r) => { const t = r.parts[0].body.position; return Math.hypot(t.x - player.x, t.z - player.z) > 80; }); removeRagdoll(far || npc[0]); }
+  // bodies stay put: past 30 tumbling at once the oldest are frozen where they lie (physics off, body kept);
+  // only when there are very many are the furthest cleared, and never one close by while others are far
+  const npc = ragdolls.filter((r) => !r.keep), active = npc.filter((r) => !r.frozen);
+  if (active.length > 30) { const old = active[0]; freeRagdollPhysics(old); old.frozen = true; }
+  if (npc.length > 140) { const far = npc.filter((r) => { const t = r.parts[0].body.position; return Math.hypot(t.x - player.x, t.z - player.z) > 90; }); if (far.length) removeRagdoll(far[0]); }
   addStaticWalls(parts[0].body.position.x, parts[0].body.position.z);
   return rd;
 }
@@ -2766,8 +2769,27 @@ function animDog(d, speed, dt) {
 }
 const dogs = []; // { mesh, owner (mover) | null, x, z, face, speed }
 let walkable = [];
+// Walking routes, cut wherever they would take someone through a building (OSM footpaths run
+// through arcades and passages under blocks, and a pavement offset can clip a building on a bend).
+function walkRoutes(W) {
+  const out = [];
+  for (const r of W.roads) {
+    if (!(r.kind === 0 || r.kind === 2 || r.kind === 3) || r.P.length < 2) continue;
+    const cum = pathLen(r.P), L = cum[cum.length - 1]; if (L < 40) continue;
+    const off = r.kind === 0 ? r.w / 2 + 1.1 : 0.4;
+    let run = [];
+    const flush = () => { if (run.length > 1 && pathLen(run).pop() >= 40) out.push({ kind: r.kind, w: r.w, name: r.name, hw: r.hw, P: run }); run = []; };
+    for (let d = 0; d <= L; d += 2) {
+      const [x, z, dx, dz] = sampleAt(r.P, cum, Math.min(d, L));
+      const ok = !W.insideBuilding(x + dz * off, z - dx * off) && !W.insideBuilding(x - dz * off, z + dx * off) && !W.insideBuilding(x, z);
+      if (ok) run.push([x, z]); else flush();
+    }
+    flush();
+  }
+  return out;
+}
 function spawnPeople(W) {
-  walkable = W.roads.filter((r) => (r.kind === 0 || r.kind === 2 || r.kind === 3) && r.P.length > 1 && pathLen(r.P).pop() > 40);
+  walkable = walkRoutes(W);
   for (let i = 0; i < 70; i++) spawnPed(walkable[Math.floor(rnd() * walkable.length)]);
   // dog walkers: every fourth pedestrian has a dog at heel
   movers.filter((m) => m.kind === 'ped' && !m.child).forEach((m, i) => {
@@ -3041,7 +3063,7 @@ function nearestVehicle() {
 function enterVehicle() {
   const nv = nearestVehicle(); if (!nv || player.rag || combat.state === 'dead') return;
   let d;
-  if (nv.type === 'drivable') { d = nv.d; drivables.splice(drivables.indexOf(d), 1); unsolidify(d); }
+  if (nv.type === 'drivable') { d = nv.d; drivables.splice(drivables.indexOf(d), 1); unsolidify(d); d.slide = null; }
   else if (nv.type === 'parked') { d = { mesh: makeCar(nv.sp.col), kind: 'car', x: nv.sp.x, z: nv.sp.z, h: nv.sp.a, v: 0, segs: [] }; scene.add(d.mesh); hideParked(nv.sp); addHeat(1); toast('<b>Car alarm!</b>Nicking a parked motor gets noticed.', 2200); }
   else {
     const mv = nv.mv; movers.splice(movers.indexOf(mv), 1);
@@ -3086,7 +3108,7 @@ function driveTick(dt, ix, iy, boost) {
   const steer = ix * S.steer * clamp(d.v / 5, -1, 1);
   const nh = d.h - steer * dt;
   const nx = d.x + Math.sin(nh) * d.v * dt, nz = d.z + Math.cos(nh) * d.v * dt;
-  vehicleProps(d, nx, nz, nh);
+  vehicleProps(d, nx, nz, nh); shoveMopeds(d, nx, nz, nh);
   if (!vehicleBlocked(d, nx, nz, nh)) { d.x = nx; d.z = nz; d.h = nh; }
   else { if (d.kind === 'moped' && Math.abs(d.v) > 9) { throwOff(d, Math.abs(d.v)); return; } if (Math.abs(d.v) > 8) hurt(Math.min(20, Math.abs(d.v)), 'crash'); d.v *= -0.25; }
   // traffic is solid
@@ -3427,7 +3449,7 @@ function frame(now) {
   resolveContacts(dt);
   const pm = player.mesh;
   if (!player.rag && !veh.active) { pm.position.set(player.x, G(player.x, player.z), player.z); pm.rotation.set(0, player.face, 0); animChar(pm, player.speed, dt, player.turn || 0); }
-  bloodTick(dt); bubbleTick(dt); hitFxTick(dt); weatherTick(dt); cashTick(dt); shopTick(dt); courierTick(dt); todTick(dt); if (started) gangTick(dt);
+  bloodTick(dt); bubbleTick(dt); hitFxTick(dt); weatherTick(dt); cashTick(dt); shopTick(dt); courierTick(dt); drivableTick(dt); todTick(dt); if (started) gangTick(dt);
   if (world.beaconGlobes) world.beaconGlobes.visible = Math.floor(now / 500) % 2 === 0;
   // idle: after a few seconds standing still, get the phone out
   player.idleT = player.speed < 0.15 && !veh.active && !player.rag && !combat.held ? (player.idleT || 0) + dt : 0;
@@ -4329,6 +4351,34 @@ function breakProp(p, dx, dz, force, byPlayer = true) {
     }
   }
   for (let k = 0; k < 3; k++) addStaticWalls(p.x, p.z);
+}
+// a moving vehicle knocks a parked moped over and shoves it aside instead of stopping dead
+function shoveMopeds(d, nx, nz, nh) {
+  const S = VSPEC[d.kind], sp = Math.abs(d.v); if (sp < 2) return;
+  const s = Math.sign(d.v), fx = Math.sin(nh), fz = Math.cos(nh);
+  for (const o of drivables) {
+    if (o === d || o.kind !== 'moped' || o.slide) continue;
+    const [lx, lz] = toLocal({ x: nx, z: nz }, nh, o.x, o.z);
+    if (Math.abs(lx) > S.half[0] + 0.5 || Math.abs(lz) > S.half[1] + 1.0) continue;
+    unsolidify(o);
+    const side = Math.sign(lx) || 1, push = sp * 0.85;
+    o.slide = [fx * s * push + fz * side * push * 0.35, fz * s * push - fx * side * push * 0.35, (Math.random() - 0.5) * 6];
+    o.mesh.rotation.z = 1.35 * side;
+    d.v *= d.kind === 'car' ? 0.88 : 0.6;
+    if (d.kind === 'moped' && sp > 9) throwOff(d, sp);
+    return;
+  }
+}
+function drivableTick(dt) {
+  for (const o of drivables) {
+    if (!o.slide) continue;
+    const [vx, vz, spin] = o.slide;
+    [o.x, o.z] = moveSolid(world, o.x, o.z, vx * dt, vz * dt);
+    o.h += spin * dt;
+    const k = Math.exp(-dt * 2.2); o.slide = [vx * k, vz * k, spin * k];
+    o.mesh.position.set(o.x, G(o.x, o.z), o.z); o.mesh.rotation.y = o.h;
+    if (Math.hypot(vx, vz) < 0.3) { o.slide = null; solidify(o); }
+  }
 }
 // cars, mopeds and couriers plough through whatever is in the way
 function vehicleProps(d, nx, nz, nh) {
