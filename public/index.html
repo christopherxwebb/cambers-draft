@@ -61,6 +61,7 @@ button.chip:focus-visible, .sheet button:focus-visible, #start:focus-visible { o
 #fireBtn:active { transform: scale(.94); }
 #shopBtn { position: fixed; z-index: 7; right: max(28px, env(safe-area-inset-right, 0px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 200px); padding: 10px 14px; border-radius: 12px; border: 3px solid var(--cream); background: rgba(74,20,36,.94); color: #fff; font: 700 15px var(--display); }
 #shopList { grid-template-columns: 1fr; }
+#cash, #kills, #clock, #shopCash, #shopList button { font-family: Overpass, system-ui, sans-serif; font-weight: 800; letter-spacing: .02em; }
 #shopList li { display: flex; gap: 10px; align-items: center; justify-content: space-between; background: rgba(243,228,185,.08); border-radius: 10px; padding: 8px 10px; }
 #shopList li small { display: block; opacity: .75; font-size: 12px; margin-top: 2px; }
 #shopList li button { width: auto; min-width: 84px; text-align: center; }
@@ -119,6 +120,7 @@ button.chip:focus-visible, .sheet button:focus-visible, #start:focus-visible { o
   <div class="chip stars" id="stars" hidden>☆☆☆☆☆</div>
   <div class="chip" id="killChip">Best run <span id="kills">0:00</span></div>
   <div class="chip" id="cashChip" aria-label="Cash"><span id="cash">£0</span></div>
+  <div class="chip" id="clockChip" aria-label="Time of day"><span id="clock">17:24</span></div>
   <button class="chip" id="weaponBtn" type="button"><span id="weaponName">Fists</span> ⇄</button>
   <button class="chip" id="pauseBtn" type="button" aria-label="Pause and settings">❚❚ Menu</button>
 </div>
@@ -148,6 +150,8 @@ button.chip:focus-visible, .sheet button:focus-visible, #start:focus-visible { o
     <div class="row"><span>Look</span><button type="button" id="lookBtn">PC-98</button></div>
     <div class="row"><span>Blood</span><button type="button" id="bloodBtn">Off</button></div>
     <div class="row"><span>Weather</span><button type="button" id="weatherBtn">Clear</button></div>
+    <div class="row"><span>Time</span><button type="button" id="todBtn">Cycle</button></div>
+    <div class="row"><span>Weapons</span><button type="button" id="freeBtn">Shop</button></div>
     <div class="row"><span>Player (trial)</span><button type="button" id="modelBtn">Classic</button></div>
     <p class="note">Children and dogs can never be harmed, whatever the setting.</p>
   </div>
@@ -239,9 +243,10 @@ function densify(P, step = 4) {
   return o;
 }
 class Buf {
-  constructor(uv, world = 0) { this.p = []; this.n = []; this.c = []; this.uv = uv ? [] : null; this.world = world; }
+  constructor(uv, world = 0) { this.p = []; this.n = []; this.c = []; this.uv = uv ? [] : null; this.world = world; this.lift = null; }
   v(x, y, z, nx, ny, nz, col, u, w) {
     this.p.push(x, y + (GROUND_BASE !== null ? GROUND_BASE : G(x, z)), z); this.n.push(nx, ny, nz); this.c.push(col.r, col.g, col.b);
+    if (this.lift) this.lift.push(y);
     if (this.uv) this.uv.push(u || 0, w || 0);
   }
   geo() {
@@ -249,6 +254,7 @@ class Buf {
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
+    if (this.lift) g.setAttribute('lift', new THREE.Float32BufferAttribute(this.lift, 1));
     if (this.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
     else if (this.world) { const uv = new Float32Array(this.p.length / 3 * 2); for (let i = 0, j = 0; i < this.p.length; i += 3, j += 2) { uv[j] = this.p[i] * this.world; uv[j + 1] = this.p[i + 2] * this.world; } g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); }
     g.computeBoundingSphere();
@@ -257,6 +263,15 @@ class Buf {
 }
 // Upward-facing triangle; winding is fixed so the geometric front face matches the +y normal
 // (double-sided materials flip the normal on back faces, which renders them black).
+// Ground layers (areas, pavements, roads, markings) sit centimetres apart on the terrain. Each vertex is
+// pulled towards the camera in proportion to its layer height, so the upper layer always wins the depth test.
+function liftMaterial(m) {
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'attribute float lift;\n' + sh.vertexShader.replace('#include project_vertex', '#include project_vertex\n  mvPosition.xyz *= 1.0 - min(lift, 0.15) * 0.03; gl_Position = projectionMatrix * mvPosition;');
+  };
+  m.customProgramCacheKey = () => 'lift';
+  return m;
+}
 const up = (b, x1, z1, x2, z2, x3, z3, y, col) => {
   if ((z2 - z1) * (x3 - x1) - (x2 - x1) * (z3 - z1) < 0) { const tx = x2, tz = z2; x2 = x3; z2 = z3; x3 = tx; z3 = tz; }
   b.v(x1, y, z1, 0, 1, 0, col); b.v(x2, y, z2, 0, 1, 0, col); b.v(x3, y, z3, 0, 1, 0, col);
@@ -290,13 +305,14 @@ function ribbonEdges(P, w) {
   return [L, R];
 }
 // a strip between two edge polylines, split across into pieces no wider than ~3.5 m so it follows the terrain
-function strip(b, A, B, w, y, col) {
+function strip(b, A, B, w, y, col, keep) {
   const n = Math.max(1, Math.ceil(w / 3.5));
   const at = (E, F, i, t) => [E[i][0] + (F[i][0] - E[i][0]) * t, E[i][1] + (F[i][1] - E[i][1]) * t];
   for (let k = 0; k < n; k++) {
     const t0 = k / n, t1 = (k + 1) / n;
     for (let i = 0; i < A.length - 1; i++) {
       const a0 = at(A, B, i, t0), b0 = at(A, B, i, t1), a1 = at(A, B, i + 1, t0), b1 = at(A, B, i + 1, t1);
+      if (keep && !keep((a0[0] + b0[0] + a1[0] + b1[0]) / 4, (a0[1] + b0[1] + a1[1] + b1[1]) / 4)) continue;
       up(b, a0[0], a0[1], b0[0], b0[1], a1[0], a1[1], y, col);
       up(b, b0[0], b0[1], b1[0], b1[1], a1[0], a1[1], y, col);
     }
@@ -308,14 +324,15 @@ function ribbon(b, P, w, y, col) {
   strip(b, L, R, w, y, col);
 }
 // the two side bands of a ribbon between widths wIn and wOut (pavements either side of a road)
-function band(b, P, wIn, wOut, y, col) {
+function band(b, P, wIn, wOut, y, col, keep) {
   if (P.length < 2) return;
   const [Li, Ri] = ribbonEdges(P, wIn), [Lo, Ro] = ribbonEdges(P, wOut), d = (wOut - wIn) / 2;
-  strip(b, Li, Lo, d, y, col); strip(b, Ri, Ro, d, y, col);
+  strip(b, Li, Lo, d, y, col, keep); strip(b, Ri, Ro, d, y, col, keep);
 }
-function ring(b, x, z, r0, r1, y, col, seg = 14) {
+function ring(b, x, z, r0, r1, y, col, seg = 14, keep) {
   for (let i = 0; i < seg; i++) {
     const a0 = i / seg * Math.PI * 2, a1 = (i + 1) / seg * Math.PI * 2, c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
+    if (keep && !keep(x + (c0 + c1) * (r0 + r1) / 4, z + (s0 + s1) * (r0 + r1) / 4)) continue;
     up(b, x + c0 * r0, z + s0 * r0, x + c0 * r1, z + s0 * r1, x + c1 * r0, z + s1 * r0, y, col);
     up(b, x + c0 * r1, z + s0 * r1, x + c1 * r1, z + s1 * r1, x + c1 * r0, z + s1 * r0, y, col);
   }
@@ -378,6 +395,7 @@ const SHEDS = new Set(['garage', 'garages', 'shed', 'hut', 'roof', 'service', 'g
 function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; }
 function toTex(c, repeat = true) {
   const t = new THREE.CanvasTexture(c);
+  t.userData.emit = emissiveFor(c);
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   return t;
@@ -411,6 +429,7 @@ function stucco(g, x0, y0, w, h, col, rustic) {
   }
 }
 function glass(g, x, y, w, h, variant) {
+  { const T = g.getTransform(); glassLog.push([T.a * x + T.c * y + T.e, T.b * x + T.d * y + T.f, w * T.a, h * T.d]); }
   const gr = g.createLinearGradient(x, y, x + w * 0.4, y + h);
   gr.addColorStop(0, '#7890a3'); gr.addColorStop(0.45, '#35424f'); gr.addColorStop(1, '#1c242c');
   g.fillStyle = gr; g.fillRect(x, y, w, h);
@@ -730,7 +749,7 @@ function buildBuildings(W, D, N, grow) {
   const K = W.kit;
   makeHouseKit(K);
   const mats = {};
-  const matFor = (key) => mats[key] || (mats[key] = new THREE.MeshLambertMaterial({ map: K[key], vertexColors: true, side: THREE.DoubleSide }));
+  const matFor = (key) => mats[key] || (mats[key] = nightMaterial(new THREE.MeshLambertMaterial({ map: K[key], emissiveMap: K[key].userData.emit || null, vertexColors: true, side: THREE.DoubleSide })));
   const bufs = new Map();
   const B = (key) => { let b = bufs.get(key); if (!b) bufs.set(key, b = new Buf(true)); return b; };
   const roofFlat = new Buf(false, 0.22), trim = new Buf(false), signB = new Buf(true), awnB = new Buf(true), railB = new Buf(true), glowB = new Buf(true), vapeB = new Buf(true);
@@ -1119,7 +1138,7 @@ function buildBuildings(W, D, N, grow) {
 
 // Street furniture: lamp posts on main roads, bus stop flags and shelters
 function buildStreetFurniture(W, roads, pois) {
-  const lamps = [];
+  const lamps = W.lamps = [];
   for (const r of roads) if (r.kind === 0 && r.P.length > 1) {
     let side = 1;
     walkPath(r.P, r.w >= 10 ? 26 : 34, (x, z, dx, dz) => {
@@ -1254,6 +1273,7 @@ function animChar(ch, speed, dt, turn = 0) {
   u.head.rotation.y = amp < 0.1 ? Math.sin(u.t * 0.6) * 0.35 : u.head.rotation.y * 0.9;
   if (u.stoop) { u.hips.rotation.x += u.stoop; u.head.rotation.x -= u.stoop * 0.8; }
   if (u.pushing) { u.arms.forEach((a) => { a.rotation.x = -1.15; a.rotation.z = 0; }); u.elbows.forEach((e) => (e.rotation.x = -0.35)); }
+  if (u.coat) animCoat(u, speed, dt);
 }
 const PALETTE = {
   top: [0x2f6db5, 0xe0a72e, 0x3c8c5a, 0xd25b3c, 0x7c4fa3, 0x2b2b30, 0xe9e2d0, 0xc93f6b, 0x1f8a8a],
@@ -1277,9 +1297,9 @@ scene.fog = new THREE.Fog(SKY, 140, 1400);
 const camera = new THREE.PerspectiveCamera(55, 1, 0.4, 9000); window.__cam = camera;
 const sky = new THREE.Mesh(new THREE.SphereGeometry(1400, 24, 12), new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, fog: false,
-  uniforms: { top: { value: new THREE.Color(0x2f30c0) }, mid: { value: new THREE.Color(0x6f78f0) }, bottom: { value: new THREE.Color(0xc4c8f4) } },
+  uniforms: { cloud: { value: new THREE.Color(1, 1, 1) }, top: { value: new THREE.Color(0x2f30c0) }, mid: { value: new THREE.Color(0x6f78f0) }, bottom: { value: new THREE.Color(0xc4c8f4) } },
   vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-  fragmentShader: 'uniform vec3 top; uniform vec3 mid; uniform vec3 bottom; varying vec3 vP; void main(){ float h = vP.y; vec3 c = h > 0.0 ? mix(mid, top, pow(clamp(h*1.6,0.0,1.0),0.7)) : bottom; float n = sin(vP.x*11.0+sin(vP.z*6.0)*2.0)*sin(vP.z*13.0+vP.x*3.0); float cl = smoothstep(0.35,0.55, n) * smoothstep(0.04,0.18,h) * (1.0 - smoothstep(0.35,0.6,h)) * 0.95; gl_FragColor = vec4(mix(c, vec3(1.0), cl), 1.0); }',
+  fragmentShader: 'uniform vec3 cloud; uniform vec3 top; uniform vec3 mid; uniform vec3 bottom; varying vec3 vP; void main(){ float h = vP.y; vec3 c = h > 0.0 ? mix(mid, top, pow(clamp(h*1.6,0.0,1.0),0.7)) : bottom; float n = sin(vP.x*11.0+sin(vP.z*6.0)*2.0)*sin(vP.z*13.0+vP.x*3.0); float cl = smoothstep(0.35,0.55, n) * smoothstep(0.04,0.18,h) * (1.0 - smoothstep(0.35,0.6,h)) * 0.95; gl_FragColor = vec4(mix(c, cloud, cl), 1.0); }',
 }));
 sky.renderOrder = -1; scene.add(sky);
 const hemi = new THREE.HemisphereLight(0xd4d8ff, 0x8a7aa8, 0.78); scene.add(hemi);
@@ -1403,7 +1423,7 @@ function build(D) {
     const terr = new THREE.Mesh(tg, grassMat); terr.receiveShadow = true; scene.add(terr);
   }
 
-  const flatB = new Buf(false, 1 / 3.5), paveB = new Buf(false, 1 / 1.8);
+  const flatB = new Buf(false, 1 / 3.5), paveB = new Buf(false, 1 / 1.8); flatB.lift = []; paveB.lift = [];
   const AREA = { park: [C(0x8fbf62), 0.02], pitch: [C(0x6aa84f), 0.025], wood: [C(0x5f9447), 0.022], water: [C(0x6fa6c9), 0.03], rail: [C(0xa49c8c), 0.018], paved: [C(0xbdb9ae), 0.028], campus: [C(0xb9b6a6), 0.015] };
   const parks = [];
   for (const [k, f, ni] of D.areas) {
@@ -1416,7 +1436,10 @@ function build(D) {
   // roads: pavements first, then carriageways, then paths, then markings
   const PAVE = C(0xe6e3dc), ASPH = C(0x55575c), SERV = C(0x6c6d70), PED = C(0xd8d0bf), FOOT = C(0xd2c6a6), LINE = C(0xf2f0e6);
   const roads = D.roads.map(([kind, w, ni, f, hw]) => ({ kind, w, name: ni >= 0 ? N[ni] : '', P: densify(pts(f)), hw }));
-  for (const r of roads) if (r.kind === 0) { const pw = r.w + (SHOP_STREETS.has(r.name) ? 10 : 4.4); band(paveB, r.P, r.w - 0.4, pw, 0.05, PAVE); for (const p of [r.P[0], r.P[r.P.length - 1]]) ring(paveB, p[0], p[1], r.w / 2 - 0.2, pw / 2, 0.05, PAVE); }
+  buildCarGrid(W, roads);
+  // pavement pieces that would land on any carriageway (at junctions, beside slip roads) are left out
+  const offTarmac = (x, z) => !W.onCarriageway(x, z, -0.6);
+  for (const r of roads) if (r.kind === 0) { const pw = r.w + (SHOP_STREETS.has(r.name) ? 10 : 4.4); band(paveB, r.P, r.w - 0.4, pw, 0.05, PAVE, offTarmac); for (const p of [r.P[0], r.P[r.P.length - 1]]) ring(paveB, p[0], p[1], r.w / 2 - 0.2, pw / 2, 0.05, PAVE, 14, offTarmac); }
   for (const r of roads) {
     if (r.kind === 3) continue;
     const col = r.kind === 0 ? ASPH : r.kind === 1 ? SERV : PED, y = r.kind === 0 ? 0.08 : r.kind === 1 ? 0.07 : 0.065;
@@ -1424,7 +1447,6 @@ function build(D) {
     if (r.kind === 0) for (const p of [r.P[0], r.P[r.P.length - 1]]) disc(flatB, p[0], p[1], r.w / 2, y, col);
   }
   for (const r of roads) if (r.kind === 3) ribbon(flatB, r.P, r.w, 0.1, FOOT);
-  buildCarGrid(W, roads);
   roadMarkings(W, roads, flatB, C);
   for (const r of roads) {
     r.P.forEach((p) => grow(p[0], p[1]));
@@ -1477,9 +1499,9 @@ function build(D) {
     beacons.forEach(([x, z], i) => { M.makeTranslation(x, G(x, z), z); poles.setMatrixAt(i, M); globes.setMatrixAt(i, M); W.wallGrid.addBox(x - 0.2, z - 0.2, x + 0.2, z + 0.2, [x, z, x, z]); });
     poles.castShadow = true; scene.add(poles, globes); W.beaconGlobes = globes;
   }
-  const flat = new THREE.Mesh(flatB.geo(), new THREE.MeshLambertMaterial({ vertexColors: true, map: K.noise, side: THREE.DoubleSide }));
+  const flat = new THREE.Mesh(flatB.geo(), liftMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, map: K.noise, side: THREE.DoubleSide })));
   flat.receiveShadow = true; scene.add(flat); weather.wetMats.push([flat.material, flat.material.color.clone()]);
-  const pave = new THREE.Mesh(paveB.geo(), new THREE.MeshLambertMaterial({ vertexColors: true, map: K.slabs, side: THREE.DoubleSide }));
+  const pave = new THREE.Mesh(paveB.geo(), liftMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, map: K.slabs, side: THREE.DoubleSide })));
   pave.receiveShadow = true; scene.add(pave); weather.wetMats.push([pave.material, pave.material.color.clone()]);
 
   // buildings: typed Camberwell terraces, shops, estates, institutions
@@ -1621,7 +1643,7 @@ addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   if (k === 'f') nextWeapon();
   if (k === 'v' || k === 'enter') { veh.active ? exitVehicle() : enterVehicle(); }
-  if (k >= '1' && k <= '6' && WEAPONS[+k - 1] && owned.has(WEAPONS[+k - 1].id)) setWeapon(+k - 1);
+  if (k >= '1' && k <= '6' && WEAPONS[+k - 1] && hasWeapon(WEAPONS[+k - 1].id)) setWeapon(+k - 1);
   if (k === ' ') e.preventDefault();
 });
 {
@@ -1741,6 +1763,7 @@ function drawMini() {
   g.fillStyle = '#e5483a'; g.strokeStyle = '#16161a'; g.lineWidth = 1;
   for (const al of combat.aliens) { const R = 54, tx = (al.x - player.x) * miniScale, tz = (al.z - player.z) * miniScale, d = Math.hypot(tx, tz), k = d > R ? R / d : 1; g.fillRect(tx * k - 3, tz * k - 3, 6, 6); }
   if (ufo && ufo.visible) { const R = 54, tx = (ufo.position.x - player.x) * miniScale, tz = (ufo.position.z - player.z) * miniScale, d = Math.hypot(tx, tz), k = d > R ? R / d : 1; g.fillStyle = '#9dff7a'; g.beginPath(); g.arc(tx * k, tz * k, 6, 0, 7); g.fill(); g.stroke(); }
+  for (const mb of gangMembers) { if (!mb.gang.hostile) continue; const R = 54, tx = (mb.x - player.x) * miniScale, tz = (mb.z - player.z) * miniScale, d = Math.hypot(tx, tz), k = d > R ? R / d : 1; g.fillStyle = mb.gang.mini; g.fillRect(tx * k - 2.5, tz * k - 2.5, 5, 5); }
   g.rotate(-player.face + Math.PI);
   g.fillStyle = '#d3271b'; g.strokeStyle = '#fff'; g.lineWidth = 1.2;
   g.beginPath(); g.moveTo(0, -7); g.lineTo(5, 5); g.lineTo(0, 2.5); g.lineTo(-5, 5); g.closePath(); g.fill(); g.stroke();
@@ -2094,7 +2117,7 @@ function killAlien(al, dirx, dirz, knock) {
 function nearestTarget(range, cone) {
   let best = null, bs = 1e9;
   const fx = Math.sin(player.face), fz = Math.cos(player.face);
-  for (const al of wanted.stars ? combat.aliens.concat(police) : combat.aliens) {
+  for (const al of (wanted.stars ? combat.aliens.concat(police) : combat.aliens).concat(gangMembers.filter((m) => m.gang.hostile))) {
     if (al.y > 1) continue;
     const dx = al.x - player.x, dz = al.z - player.z, d = Math.hypot(dx, dz);
     if (d > range) continue;
@@ -2122,6 +2145,7 @@ function attack() {
     for (const of of [...police]) { const h = inArc(of.x, of.z); if (h) hitOfficer(of, W.dmg, h[0], h[1], W.knock); }
     for (const mv of movers.filter((m) => m.kind === 'ped' && !m.child)) { const h = inArc(mv.mesh.position.x, mv.mesh.position.z); if (h) hitCivilian(mv, W.dmg, h[0], h[1], W.knock); }
     for (const c of [...couriers]) { const h = inArc(c.mesh.position.x, c.mesh.position.z); if (h) hitCourier(c, W.dmg, h[0], h[1], W.knock); }
+    for (const mb of [...gangMembers]) { const h = inArc(mb.x, mb.z); if (h) hitGang(mb, W.dmg, h[0], h[1], W.knock); }
     for (const rd of ragdolls) { if (rd.keep) continue; const t = rd.parts[0].body.position, h = inArc(t.x, t.z); if (h) ragdollHit(rd, h[0], h[1], W.knock); }
     return;
   }
@@ -2157,6 +2181,7 @@ function stepShots(dt) {
     if (!hit) for (const of of police) if (capsule(of.x, of.z, 0, 0.5)) { hitOfficer(of, s.W.dmg, s.vx / sp, s.vz / sp, s.W.knock); hit = true; break; }
     if (!hit) for (const mv of movers) if (mv.kind === 'ped' && !mv.child && capsule(mv.mesh.position.x, mv.mesh.position.z, 0, 0.45)) { hitCivilian(mv, s.W.dmg, s.vx / sp, s.vz / sp, s.W.knock); hit = true; break; }
     if (!hit) for (const c of couriers) if (capsule(c.mesh.position.x, c.mesh.position.z, 0.3, 0.6)) { hitCourier(c, s.W.dmg, s.vx / sp, s.vz / sp, s.W.knock); hit = true; break; }
+    if (!hit) for (const mb of gangMembers) if (capsule(mb.x, mb.z, 0, 0.5)) { hitGang(mb, s.W.dmg, s.vx / sp, s.vz / sp, s.W.knock); hit = true; break; }
     if (!hit) for (const rd of ragdolls) { if (rd.keep) continue; const t = rd.parts[0].body.position; if (Math.hypot(t.x - nx, t.z - nz) < 0.6 && Math.abs(t.y - ny) < 0.8) { ragdollHit(rd, s.vx / sp, s.vz / sp, s.W.knock * 0.8); hit = true; break; } }
     if (!hit) {
       const b = world.buildingAt(nx, nz);
@@ -2182,7 +2207,7 @@ function hurt(dmg, from) {
     $('deadTitle').textContent = nicked ? 'Nicked' : 'Knocked out';
     if (nicked && wanted.runT > wanted.best) { wanted.best = wanted.runT; store.set('bestRun', wanted.best); }
     if (combat.wave > combat.best) { combat.best = combat.wave; store.set('bestWave', combat.best); }
-    if (from === 'armed') $('deadText').textContent = `Armed police put an end to it on ${streetAt(world, player.x, player.z) || 'the streets of SE5'} after ${fmtT(wanted.runT)} on the run, at ${'★'.repeat(Math.max(1, wanted.maxStars))}. Best run: ${fmtT(Math.max(wanted.best, wanted.runT))}.`; else if (nicked) $('deadText').textContent = `The Met caught up with you on ${streetAt(world, player.x, player.z) || 'the streets of SE5'} after ${fmtT(wanted.runT)} on the run, at ${'★'.repeat(Math.max(1, wanted.maxStars))}. Best run: ${fmtT(Math.max(wanted.best, wanted.runT))}.`; else $('deadText').textContent = `Flat out on ${streetAt(world, player.x, player.z) || 'the streets of SE5'}${from === 'courier' ? ', courtesy of a delivery rider' : from === 'crash' ? ' after a crash' : ''}. Best run: ${fmtT(wanted.best)}.`;
+    if (from === 'armed') $('deadText').textContent = `Armed police put an end to it on ${streetAt(world, player.x, player.z) || 'the streets of SE5'} after ${fmtT(wanted.runT)} on the run, at ${'★'.repeat(Math.max(1, wanted.maxStars))}. Best run: ${fmtT(Math.max(wanted.best, wanted.runT))}.`; else if (nicked) $('deadText').textContent = `The Met caught up with you on ${streetAt(world, player.x, player.z) || 'the streets of SE5'} after ${fmtT(wanted.runT)} on the run, at ${'★'.repeat(Math.max(1, wanted.maxStars))}. Best run: ${fmtT(Math.max(wanted.best, wanted.runT))}.`; else $('deadText').textContent = `Flat out on ${streetAt(world, player.x, player.z) || 'the streets of SE5'}${from === 'courier' ? ', courtesy of a delivery rider' : from === 'crash' ? ' after a crash' : from === 'gang' ? ', done over by a local crew' : ''}. Best run: ${fmtT(wanted.best)}.`;
     $('dead').hidden = false;
   }
 }
@@ -2572,21 +2597,22 @@ function copShotsTick(dt) {
     const px = s.x + sx * t, pz = s.z + sz * t, py = s.y + (ny - s.y) * t;
     const r = veh.active ? VSPEC[veh.active.kind].half[0] + 0.4 : 0.42;
     const g0 = G(player.x, player.z);
-    if (combat.state !== 'dead' && Math.hypot(px - player.x, pz - player.z) < r && py > g0 && py < g0 + 1.9) { hit = true; const sp = Math.hypot(s.vx, s.vz) || 1; shotPlayer(s.vx / sp, s.vz / sp); }
+    if (combat.state !== 'dead' && Math.hypot(px - player.x, pz - player.z) < r && py > g0 && py < g0 + 1.9) { hit = true; const sp = Math.hypot(s.vx, s.vz) || 1; shotPlayer(s.vx / sp, s.vz / sp, s.src); }
     if (!hit) for (const mv of movers) {
       if (mv.kind !== 'ped' || mv.child) continue;
       const o = mv.mesh.position, tt = L ? clamp(((o.x - s.x) * sx + (o.z - s.z) * sz) / L, 0, 1) : 0;
-      if (Math.hypot(s.x + sx * tt - o.x, s.z + sz * tt - o.z) < 0.4 && s.y + (ny - s.y) * tt < o.y + 1.8) { const sp = Math.hypot(s.vx, s.vz) || 1; hitCivilian(mv, 2, s.vx / sp, s.vz / sp, 4, 'police'); hit = true; break; }
+      if (Math.hypot(s.x + sx * tt - o.x, s.z + sz * tt - o.z) < 0.4 && s.y + (ny - s.y) * tt < o.y + 1.8) { const sp = Math.hypot(s.vx, s.vz) || 1; hitCivilian(mv, 2, s.vx / sp, s.vz / sp, 4, s.src || 'police'); hit = true; break; }
     }
     if (!hit) { const b = world.buildingAt(nx, nz); if ((b && ny < b.h) || ny < G(nx, nz)) hit = true; }
     s.x = nx; s.y = ny; s.z = nz; s.life -= dt; s.m.position.set(nx, ny, nz);
     if (hit || s.life <= 0) { scene.remove(s.m); s.m.geometry.dispose(); copShots.splice(i, 1); }
   }
 }
-function shotPlayer(dx, dz) {
+function shotPlayer(dx, dz, src) {
+  const from = src === 'gang' ? 'gang' : 'armed';
   if (player.iframes > 0 && !veh.active) return;
-  if (veh.active) { hurt(5, 'armed'); cam.shake = 0.15; return; }
-  hurt(10, 'armed'); cam.shake = 0.25; bloodSpray(player.x, 1.3, player.z, dx, dz, 8);
+  if (veh.active) { hurt(5, from); cam.shake = 0.15; return; }
+  hurt(from === 'gang' ? 8 : 10, from); cam.shake = 0.25; bloodSpray(player.x, 1.3, player.z, dx, dz, 8);
   player.flinch = 0.3;
   // a solid hit can put you on the floor
   if (!player.rag && combat.state !== 'dead' && (Math.random() < 0.3 || combat.hp < 30)) { player.rag = ragdollify(player.mesh, [dx * 5, 2.2, dz * 5], true); player.down = 1.5; }
@@ -3090,6 +3116,7 @@ function driveTick(dt, ix, iy, boost) {
     pm.visible = true; pm.position.set(d.x - Math.sin(d.h) * 0.2, d.mesh.position.y + S.seatY + 0.11 - (u.hipY || 0.66), d.z - Math.cos(d.h) * 0.2); pm.rotation.order = 'YXZ'; pm.rotation.set(d.mesh.rotation.x, d.h, d.mesh.rotation.z);
     u.legs.forEach((l) => (l.rotation.x = -1.35)); u.knees.forEach((k) => (k.rotation.x = 1.45)); u.arms.forEach((a) => (a.rotation.x = -1.1)); u.elbows.forEach((e) => (e.rotation.x = -0.3));
     u.hips.rotation.set(0.25, 0, 0); u.hips.position.y = u.hipY || 0.66;
+    if (u.coat) { u.coat[0].rotation.x = u.coat[1].rotation.x = -1.1; u.coat[2].rotation.x = 0.5; }
   }
 }
 
@@ -3314,10 +3341,8 @@ function applyWeather(mode) {
   weather.mode = mode; store.set('weather', mode);
   const U = sky.material.uniforms;
   const SK = [[0x2f30c0, 0x6f78f0, 0xc4c8f4], [0x8e94b4, 0xbcc0d4, 0xd8d8e2], [0x6e7490, 0x9ea4ba, 0xc4c6d2]][mode];
-  U.top.value.setHex(SK[0]); U.mid.value.setHex(SK[1]); U.bottom.value.setHex(SK[2]);
-  SKY.setHex([0xb4b8ee, 0xc4c6d6, 0xaeb2c4][mode]); scene.background = SKY; scene.fog.color.copy(SKY);
-  scene.fog.near = [140, 110, 70][mode]; scene.fog.far = [1400, 1000, 700][mode];
-  sun.intensity = [0.85, 0.32, 0.22][mode]; hemi.intensity = [0.78, 1.0, 0.95][mode];
+  weather.base = { sky: SK, bg: [0xb4b8ee, 0xc4c6d6, 0xaeb2c4][mode], fogNear: [140, 110, 70][mode], fogFar: [1400, 1000, 700][mode], sun: [0.85, 0.32, 0.22][mode], hemi: [0.78, 1.0, 0.95][mode] };
+  scene.background = SKY; applyTOD();
   const wet = mode === 2;
   if (weather.rain) weather.rain.visible = wet;
   if (weather.puddles) weather.puddles.visible = wet;
@@ -3395,7 +3420,7 @@ function frame(now) {
   resolveContacts(dt);
   const pm = player.mesh;
   if (!player.rag && !veh.active) { pm.position.set(player.x, G(player.x, player.z), player.z); pm.rotation.set(0, player.face, 0); animChar(pm, player.speed, dt, player.turn || 0); }
-  bloodTick(dt); bubbleTick(dt); hitFxTick(dt); weatherTick(dt); cashTick(dt); shopTick(dt); courierTick(dt);
+  bloodTick(dt); bubbleTick(dt); hitFxTick(dt); weatherTick(dt); cashTick(dt); shopTick(dt); courierTick(dt); todTick(dt); if (started) gangTick(dt);
   if (world.beaconGlobes) world.beaconGlobes.visible = Math.floor(now / 500) % 2 === 0;
   // idle: after a few seconds standing still, get the phone out
   player.idleT = player.speed < 0.15 && !veh.active && !player.rag && !combat.held ? (player.idleT || 0) + dt : 0;
@@ -3545,7 +3570,9 @@ function updateWallet() { const el = $('cash'); if (el) el.textContent = '£' + 
 // ---------- weapons you can own ----------
 const OWNED_DEFAULT = ['fists'];
 const owned = new Set(store.get('owned') || OWNED_DEFAULT);
-function ownedIdx() { return WEAPONS.map((w, i) => [w, i]).filter(([w]) => owned.has(w.id)).map(([, i]) => i); }
+const freeWeapons = () => !!store.get('freeWeapons');
+const hasWeapon = (id) => freeWeapons() || owned.has(id);
+function ownedIdx() { return WEAPONS.map((w, i) => [w, i]).filter(([w]) => hasWeapon(w.id)).map(([, i]) => i); }
 function nextWeapon() { const o = ownedIdx(); const k = o.indexOf(combat.weapon); setWeapon(o[(k + 1) % o.length]); }
 
 // ---------- SE5 DIY Supplies (fictional): a hardware shop with a back room ----------
@@ -3583,7 +3610,7 @@ function renderShop() {
   const ul = $('shopList'); ul.innerHTML = '';
   for (const [i, w] of WEAPONS.entries()) {
     if (w.id === 'fists') continue;
-    const li = document.createElement('li'), have = owned.has(w.id), afford = wallet.cash >= w.price;
+    const li = document.createElement('li'), have = hasWeapon(w.id), afford = wallet.cash >= w.price;
     li.innerHTML = `<div><b>${w.name}</b><small>${w.blurb}</small></div>`;
     const b = document.createElement('button'); b.type = 'button';
     b.textContent = have ? (combat.weapon === i ? 'Equipped' : 'Equip') : `£${w.price}`;
@@ -3615,58 +3642,17 @@ function holdUmbrella(ch) {
   umb.position.copy(_hv); umb.rotation.set(0, 0, 0);
 }
 
-// ---------- a more realistic body (trial): about seven heads tall ----------
-function makeCharReal(p) {
-  const root = new THREE.Group(), hipY = 1.0;
-  const hips = new THREE.Group(); hips.position.y = hipY; root.add(hips);
-  const box = (parent, w, h, d, col, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), lam(col)); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m; };
-  const torso = new THREE.Group(); torso.position.y = 0.3; hips.add(torso);
-  box(torso, 0.42, 0.32, 0.23, p.top, 0, 0.11, 0);           // chest
-  box(torso, 0.46, 0.08, 0.24, p.top, 0, 0.24, 0);           // shoulders
-  box(torso, 0.34, 0.2, 0.2, p.top, 0, -0.14, 0);            // waist
-  box(torso, 0.025, 0.42, 0.01, 0x2a0c16, 0.02, 0.02, 0.118); // zip
-  box(torso, 0.34, 0.16, 0.22, p.legs, 0, -0.31, 0);         // pelvis (jeans)
-  box(torso, 0.35, 0.03, 0.225, 0x1a1a1a, 0, -0.23, 0);      // belt
-  box(torso, 0.3, 0.06, 0.25, p.trim || 0xf3e4b9, 0, 0.29, -0.005); // collar
-  box(torso, 0.1, 0.08, 0.1, p.skin, 0, 0.35, 0);            // neck
-  const head = new THREE.Group(); head.position.y = 0.8; hips.add(head);
-  box(head, 0.22, 0.26, 0.24, p.skin, 0, 0, 0);
-  box(head, 0.24, 0.08, 0.26, p.hair, 0, 0.13, -0.005);     // crown
-  box(head, 0.24, 0.17, 0.06, p.hair, 0, 0.04, -0.11);      // back
-  box(head, 0.24, 0.04, 0.05, p.hair, 0, 0.125, 0.105);       // fringe
-  for (const sd of [-1, 1]) box(head, 0.03, 0.12, 0.2, p.hair, sd * 0.115, 0.06, -0.01); // sides
-  const legs = [], knees = [], arms = [], elbows = [], hands = [];
-  for (const sd of [-1, 1]) {
-    const hip = new THREE.Group(); hip.position.set(sd * 0.09, -0.04, 0); hips.add(hip);
-    box(hip, 0.14, 0.45, 0.15, p.legs, 0, -0.22, 0);
-    const knee = new THREE.Group(); knee.position.y = -0.45; hip.add(knee);
-    box(knee, 0.12, 0.44, 0.13, p.legs, 0, -0.22, 0);
-    box(knee, 0.12, 0.08, 0.27, p.shoe, 0, -0.47, 0.05);
-    box(knee, 0.125, 0.02, 0.28, 0xd8d4ec, 0, -0.505, 0.05); // sole
-    legs.push(hip); knees.push(knee);
-    const shoulder = new THREE.Group(); shoulder.position.set(sd * 0.25, 0.56, 0); hips.add(shoulder);
-    box(shoulder, 0.1, 0.3, 0.11, p.top, 0, -0.14, 0);
-    const elbow = new THREE.Group(); elbow.position.y = -0.29; shoulder.add(elbow);
-    box(elbow, 0.09, 0.27, 0.1, p.top, 0, -0.13, 0);
-    const hand = new THREE.Group(); hand.position.y = -0.29; elbow.add(hand);
-    box(hand, 0.08, 0.1, 0.06, p.skin, 0, 0, 0);
-    arms.push(shoulder); elbows.push(elbow); hands.push(hand);
-  }
-  root.userData = { hips, torso, head, legs, knees, arms, elbows, hands, phase: 0, t: 0, lean: 0, roll: 0, hipY, stride: 1.4, real: true,
-    rag: { torso: [0.21, 0.36, 0.13], torsoOff: [0, -0.02, 0], head: [0.12, 0.14, 0.13], leg: [0.07, 0.47, 0.08], legOff: -0.47, arm: [0.055, 0.31, 0.06], armOff: -0.31 } };
-  return root;
-}
 function buildPlayerMesh() {
   const real = store.get('pmodel') === 'real';
   const was = player.mesh;
   const p = { top: 0x4a1424, legs: 0x2a3550, skin: 0xe3b48f, hair: 0x2a1a10, shoe: 0xf3e4b9, trim: 0xf3e4b9 };
-  const m = real ? makeCharReal(p) : makeChar(p);
+  const m = real ? makeCharReal({ coat: 0xe2c23a, legs: 0x2a2228, skin: 0xe8c4a4, hair: 0xf0e6c0, shoe: 0x1a1a1a, tie: 0xc8382a }) : makeChar(p);
   if (!real) { const trim = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.1, 0.36), lam(0xf3e4b9)); trim.position.y = 0.72; m.userData.hips.add(trim); }
-  applyFace(m, 1); if (real) { m.userData.face.scale.setScalar(0.5); m.userData.face.position.z = 0.121; }
+  if (!real) applyFace(m, 1);
   const phone = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.17, 0.02), lam(0x16121c)); phone.position.set(0, -0.08, 0.08); phone.visible = false; m.userData.hands[0].add(phone); player.phone = phone;
   if (was) { m.position.copy(was.position); m.rotation.copy(was.rotation); scene.remove(was); }
   player.mesh = m; scene.add(m);
-  player.weapons = makeWeaponModels(m.userData.hands[1]); setWeapon(owned.has(WEAPONS[combat.weapon].id) ? combat.weapon : 0);
+  player.weapons = makeWeaponModels(m.userData.hands[1]); setWeapon(hasWeapon(WEAPONS[combat.weapon].id) ? combat.weapon : 0);
   if ($('modelBtn')) $('modelBtn').textContent = real ? 'Realistic' : 'Classic';
 }
 
@@ -3929,6 +3915,313 @@ function drawVapeSign(g, x, y, w, h, name) {
   g.fillStyle = pal[1]; g.fillText(name, 3, 3); g.fillStyle = '#ffffff'; g.fillText(name, 0, 0); g.restore();
 }
 
+// ---------- time of day: a 20-minute day, dusk, and sodium-lit nights ----------
+const TOD = { mode: clamp(store.get('tod') ?? 0, 0, 2), hour: store.get('hour') ?? 17.4, night: 0, dusk: 0, lightT: 0, saveT: 0, emissive: [], lights: [] };
+const TOD_NAMES = ['Cycle', 'Day', 'Night'];
+const NIGHT_SKY = [0x06061c, 0x17164a, 0x3c2a52].map((h) => new THREE.Color(h)), DUSK_SKY = [0x3b3ca8, 0xe8846c, 0xffc48c].map((h) => new THREE.Color(h));
+const SODIUM = new THREE.Color(0xff9a3c), _tc = new THREE.Color(), _tc2 = new THREE.Color();
+// A warm emissive twin of a facade texture: every window drawn with glass() is lit or dark at random.
+let glassLog = [];
+function emissiveFor(c) {
+  if (!glassLog.length) return null;
+  const [ec, eg] = canvas(c.width, c.height);
+  eg.fillStyle = '#000'; eg.fillRect(0, 0, c.width, c.height);
+  for (const [x, y, w, h] of glassLog) {
+    const r = hashStr(Math.round(x) + ':' + Math.round(y) + ':' + c.width);
+    if (r < 0.4) continue;
+    const big = w * h > 25000; // shopfront glass glows dimmer than a single window
+    eg.fillStyle = big ? (r < 0.7 ? '#6a4626' : '#a8784a') : r < 0.55 ? '#7a4a20' : r < 0.85 ? '#e8aa60' : '#ffd8a0'; eg.fillRect(x, y, w, h);
+    if (r > 0.7) { eg.fillStyle = 'rgba(0,0,0,.55)'; eg.fillRect(x, y, w * 0.3, h); } // a drawn curtain
+  }
+  glassLog = [];
+  const t = new THREE.CanvasTexture(ec); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+function nightMaterial(m) { if (m.emissiveMap) { m.emissive = new THREE.Color(0xffffff); m.emissiveIntensity = 0; TOD.emissive.push(m); } return m; }
+function buildNightLights(W) {
+  const L = W.lamps || [];
+  // a pool of sodium light on the ground under every lamp, following the terrain
+  const pos = [], col = [], idx = [];
+  const SEG = 12, RINGS = [0, 0.45, 1];
+  for (const [x, z, a, tall] of L) {
+    const bx = x + Math.cos(a) * 0.7, bz = z - Math.sin(a) * 0.7, R = tall ? 8 : 6.5, base = pos.length / 3;
+    for (let ri = 0; ri < RINGS.length; ri++) for (let s = 0; s < (ri ? SEG : 1); s++) {
+      const ang = s / SEG * Math.PI * 2, px = bx + Math.cos(ang) * R * RINGS[ri], pz = bz + Math.sin(ang) * R * RINGS[ri];
+      pos.push(px, G(px, pz) + 0.16, pz); const k = [0.62, 0.3, 0][ri]; col.push(SODIUM.r * k, SODIUM.g * k, SODIUM.b * k);
+    }
+    for (let s = 0; s < SEG; s++) {
+      const s1 = (s + 1) % SEG;
+      idx.push(base, base + 1 + s1, base + 1 + s);
+      idx.push(base + 1 + s, base + 1 + s1, base + 1 + SEG + s); idx.push(base + 1 + s1, base + 1 + SEG + s1, base + 1 + SEG + s);
+    }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
+  TOD.pools = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+  TOD.pools.renderOrder = 2; TOD.pools.visible = false; scene.add(TOD.pools);
+  // the lamp glass itself
+  const bulbs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.5, 0.06, 0.24), new THREE.MeshBasicMaterial({ color: 0x3a3a40 }), L.length);
+  const M = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), p = new THREE.Vector3(), s1 = new THREE.Vector3(1, 1, 1);
+  L.forEach(([x, z, a, tall], i) => { q.setFromAxisAngle(Y, a); M.compose(p.set(x + Math.cos(a) * 0.7, G(x, z) + (tall ? 8 : 6) - 0.1, z - Math.sin(a) * 0.7), q, s1); bulbs.setMatrixAt(i, M); });
+  TOD.bulbs = bulbs; scene.add(bulbs);
+  // a few real lights from the nearest lamps, so people and cars catch the orange glow
+  for (let i = 0; i < 4; i++) { const l = new THREE.PointLight(0xff9a40, 0, 20, 1.4); scene.add(l); TOD.lights.push(l); }
+}
+function applyTOD() {
+  const B = weather.base; if (!B) return;
+  const n = TOD.night, d = TOD.dusk, U = sky.material.uniforms;
+  ['top', 'mid', 'bottom'].forEach((k, i) => { U[k].value.setHex(B.sky[i]).lerp(DUSK_SKY[i], d * (weather.mode ? 0.35 : 0.75)).lerp(NIGHT_SKY[i], n); });
+  U.cloud.value.setRGB(1, 1, 1).lerp(_tc.setHex(0xffb4a0), d * 0.7).lerp(_tc.setHex(0x2c2c5c), n);
+  SKY.setHex(B.bg).lerp(_tc.setHex(0xe8a890), d * 0.45).lerp(_tc.setHex(0x1d1a3e), n); scene.fog.color.copy(SKY);
+  scene.fog.far = B.fogFar * (1 - n * 0.35); scene.fog.near = B.fogNear * (1 - n * 0.4);
+  sun.intensity = B.sun * (1 - n); sun.color.setHex(0xfff0d4).lerp(_tc.setHex(0xff9a58), d);
+  hemi.intensity = B.hemi * (0.32 + 0.68 * (1 - n)); hemi.color.setHex(0xd4d8ff).lerp(_tc.setHex(0x5560c8), n); hemi.groundColor.setHex(0x8a7aa8).lerp(_tc.setHex(0x2a2238), n);
+  for (const m of TOD.emissive) m.emissiveIntensity = n * 0.8;
+  if (TOD.pools) { TOD.pools.visible = n > 0.02; TOD.pools.material.opacity = n * 0.8; }
+  if (TOD.bulbs) TOD.bulbs.material.color.setHex(0x3a3a40).lerp(_tc.setHex(0xffc070), n);
+}
+function todTick(dt) {
+  if (TOD.mode === 0) TOD.hour = (TOD.hour + dt * 24 / 1200) % 24;
+  const h = TOD.mode === 1 ? 13.5 : TOD.mode === 2 ? 23 : TOD.hour;
+  const elev = Math.sin((h - 6.5) / 13 * Math.PI);
+  TOD.night = 1 - THREE.MathUtils.smoothstep(elev, -0.12, 0.16);
+  TOD.dusk = clamp(1 - Math.abs(elev - 0.02) / 0.2, 0, 1);
+  applyTOD();
+  TOD.lightT -= dt; TOD.saveT -= dt;
+  if (TOD.saveT <= 0) { TOD.saveT = 10; store.set('hour', TOD.hour); }
+  if (TOD.lightT <= 0 && world && world.lamps) {
+    TOD.lightT = 0.5;
+    const near = world.lamps.map((l) => [Math.hypot(l[0] - player.x, l[1] - player.z), l]).sort((a, b) => a[0] - b[0]).slice(0, TOD.lights.length);
+    near.forEach(([, [x, z, a, tall]], i) => TOD.lights[i].position.set(x + Math.cos(a) * 0.7, G(x, z) + (tall ? 8 : 6) - 0.6, z - Math.sin(a) * 0.7));
+  }
+  for (const l of TOD.lights) l.intensity = TOD.night * 1.7;
+  if ($('clock')) { const hh = Math.floor(h), mm = Math.floor((h % 1) * 60); $('clock').textContent = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`; }
+}
+function setTOD(m) { TOD.mode = m; store.set('tod', m); $('todBtn').textContent = TOD_NAMES[m]; if (m === 0 && (TOD.hour > 4 && TOD.hour < 15)) TOD.hour = 17.4; }
+
+// ---------- gangs: fictional local crews with turf, respect and grudges ----------
+const GANGS = [
+  { id: 'flat', name: 'The Flat Whites', where: 'Camberwell Grove', ll: [51.4712, -0.0868], top: 0xd8c8a2, sleeve: 0xeae2cc, legs: 0x6e6a58, hair: [0x6b4423, 0xc9a25a, 0x3a2414], weapon: 'bat', guns: 0, mini: '#e8dcc0',
+    hi: ['This is a conservation area, actually.', 'We’ve emailed the council about you.', 'Do you even have a sourdough starter?', 'Residents only, I’m afraid.', 'Is that a… Vauxhall?'],
+    atk: ['Not in MY conservation area!', 'I’m writing to the Guardian about this!', 'Get off my heritage paving!', 'This is for house prices!'],
+    hurt: ['My flat white!', 'I’m calling my solicitor!', 'Ow! I do Pilates!'] },
+  { id: 'puff', name: 'Big Puff Crew', where: 'the Peckham Road end', ll: [51.4741, -0.0874], top: 0xff4fd8, sleeve: 0x2bd4ff, legs: 0x1d1d22, hair: [0x111111, 0x1b1410], weapon: 'knife', guns: 2, mini: '#ff4fd8',
+    hi: ['You lost, fam?', 'This is Puff ends, innit.', 'Mango ice or keep moving.', 'Who’s this wasteman?'],
+    atk: ['Get him!', 'You’re getting smoked, bruv!', 'Big Puff, BIG PUFF!', 'Bun him!'],
+    hurt: ['Allow it!', 'My vape!', 'Bruv!'] },
+  { id: 'beau', name: 'The Camberwell Beauties', where: 'Camberwell Green', ll: [51.4745, -0.0936], top: 0x5a1a2e, sleeve: 0xf3e4b9, legs: 0x2a1a24, hair: [0xf0e6c0, 0x1b1410, 0x8a3b1d], weapon: 'bat', guns: 1, mini: '#a0304a',
+    hi: ['The Beauties run this green.', 'Wrong postcode, sweetheart.', 'You don’t flutter round here.', 'Nice colours. Shame they’re ours.'],
+    atk: ['Swarm him!', 'Float like a butterfly…', 'Get ’im!', 'Wings out, girls!'],
+    hurt: ['My wing!', 'Oi!', 'You’ll regret that.'] },
+];
+const gangMembers = [];
+const rep = Object.assign({ flat: 0, puff: 0, beau: 0 }, store.get('rep') || {});
+for (const g of GANGS) {
+  LINES['g_' + g.id + '_hi'] = g.hi; LINES['g_' + g.id + '_atk'] = g.atk; LINES['g_' + g.id + '_hurt'] = g.hurt;
+  Object.assign(g, { hostile: false, calmT: 0, trespass: 0, spawned: false, respawnT: 0, inside: false });
+}
+LINES.g_friendly = ['Respect.', 'You’re alright, you.', 'Safe, bruv.', 'Our friend! Mind how you go.'];
+function initGangs() {
+  for (const g of GANGS) { const [x, z] = toXZ(g.ll[0], g.ll[1]); g.x = x; g.z = z; g.r = 75; }
+  // the vape crew sit by the vape shops, wherever those ended up
+  const vs = (world.vapeShops || []).filter((v) => v[3] === 'Peckham Road');
+  if (vs.length) { const g = GANGS[1]; g.x = vs.reduce((s, v) => s + v[1], 0) / vs.length; g.z = vs.reduce((s, v) => s + v[2], 0) / vs.length; }
+}
+function drawTurfs() {
+  if (!miniBase) return;
+  const g = miniBase.getContext('2d');
+  for (const t of GANGS) { g.fillStyle = t.mini + '40'; g.strokeStyle = t.mini; g.lineWidth = 2; g.setLineDash([5, 4]); g.beginPath(); g.arc((t.x - miniOff[0]) * miniScale, (t.z - miniOff[1]) * miniScale, t.r * miniScale, 0, 7); g.fill(); g.stroke(); }
+  g.setLineDash([]);
+}
+function makeGangMember(g, i) {
+  const m = makeChar({ top: g.top, sleeve: g.sleeve, legs: g.legs, skin: pick(PALETTE.skin), hair: pick(g.hair), shoe: 0xf5f5f5 });
+  applyFace(m, 3 + Math.floor(Math.random() * 28));
+  const u = m.userData;
+  if (g.id === 'flat') { // gilet and tote bag
+    addTo(u.torso, new THREE.BoxGeometry(0.58, 0.5, 0.36), 0x2f4a3a, 0, 0.06, 0);
+    addTo(u.hands[0], new THREE.BoxGeometry(0.05, 0.36, 0.3), 0xf3ead2, 0, -0.22, 0);
+  } else if (g.id === 'puff') { addTo(u.head, new THREE.BoxGeometry(0.52, 0.5, 0.5), 0x16161a, 0, 0.06, -0.03); addTo(u.hands[0], new THREE.BoxGeometry(0.06, 0.12, 0.03), 0x2bd4ff, 0, -0.08, 0.04); }
+  else { addTo(u.torso, new THREE.BoxGeometry(0.58, 0.08, 0.36), 0xf3e4b9, 0, 0.2, 0); addTo(u.head, new THREE.BoxGeometry(0.5, 0.14, 0.48), 0x5a1a2e, 0, 0.27, 0); }
+  const gun = i < g.guns;
+  const held = new THREE.Group(); u.hands[1].add(held);
+  if (gun) addTo(held, new THREE.BoxGeometry(0.07, 0.07, 0.24), 0x1d1f24, 0, 0, 0.1);
+  else if (g.weapon === 'bat') { addTo(held, new THREE.BoxGeometry(0.1, 0.6, 0.05), 0xe0c890, 0, -0.38, 0); held.rotation.x = -1.4; }
+  else { addTo(held, new THREE.BoxGeometry(0.04, 0.26, 0.015), 0xd9dee4, 0, -0.16, 0); held.rotation.x = -1.4; }
+  scene.add(m);
+  return { gang: g, mesh: m, x: 0, z: 0, y: 0, hp: 3, face: Math.random() * 6, vx: 0, vz: 0, stun: 0, atk: 1 + Math.random(), swing: 0, gun, cd: 1 + Math.random(), muzzle: held, idleT: Math.random() * 4 };
+}
+function spawnGang(g) {
+  g.spawned = true;
+  const n = 5;
+  for (let i = 0; i < n; i++) {
+    let x = g.x, z = g.z;
+    for (let t = 0; t < 30; t++) { const a = Math.random() * 6.283, r = 4 + Math.random() * 22, tx = g.x + Math.cos(a) * r, tz = g.z + Math.sin(a) * r; if (!world.insideBuilding(tx, tz) && !world.onCarriageway(tx, tz, 0.5)) { x = tx; z = tz; break; } }
+    [x, z] = freeSpot(x, z);
+    const mb = makeGangMember(g, i); mb.x = x; mb.z = z; mb.home = [x, z];
+    gangMembers.push(mb);
+  }
+}
+function despawnGang(g) { for (let i = gangMembers.length - 1; i >= 0; i--) if (gangMembers[i].gang === g) { scene.remove(gangMembers[i].mesh); gangMembers.splice(i, 1); } g.spawned = false; g.hostile = false; }
+function gangLine(mb, kind) { if (performance.now() - (mb.gang.sayT || 0) < 1600) return; mb.gang.sayT = performance.now(); say(mb.mesh, kind === 'friendly' ? 'g_friendly' : 'g_' + mb.gang.id + '_' + kind, { dur: 2.4 }); }
+function provoke(g) {
+  if (g.hostile) return; g.hostile = true; g.calmT = 0;
+  toast(`<b>${g.name}</b>are coming for you.`, 2000);
+  const mb = gangMembers.find((m) => m.gang === g); if (mb) gangLine(mb, 'atk');
+}
+function gangTick(dt) {
+  if (!GANGS[0].x) return;
+  for (const g of GANGS) {
+    const d = Math.hypot(player.x - g.x, player.z - g.z);
+    if (!g.spawned && d < 230) spawnGang(g);
+    else if (g.spawned && d > 320) despawnGang(g);
+    // turf entry
+    const inside = d < g.r;
+    if (inside && !g.inside && combat.state !== 'dead') toast(`<b>${g.name} turf</b>${rep[g.id] >= 3 ? 'They rate you round here.' : rep[g.id] < 0 ? 'They haven’t forgotten you.' : 'Mind how you go.'}`, 2200);
+    g.inside = inside;
+    if (rep[g.id] < 0 && inside && !g.hostile && g.spawned) provoke(g);
+    // calm down once you're well away
+    if (g.hostile) { const near = gangMembers.some((m) => m.gang === g && Math.hypot(m.x - player.x, m.z - player.z) < 60); g.calmT = near ? 0 : g.calmT + dt; if (g.calmT > 10 || combat.state === 'dead') { g.hostile = false; for (const m of gangMembers) if (m.gang === g) m.returning = true; } }
+  }
+  const fx0 = player.x, fz0 = player.z;
+  for (let i = gangMembers.length - 1; i >= 0; i--) {
+    const mb = gangMembers[i], g = mb.gang;
+    mb.stun -= dt; mb.atk -= dt; mb.cd -= dt;
+    const dx = fx0 - mb.x, dz = fz0 - mb.z, d = Math.hypot(dx, dz) || 1;
+    let mx = 0, mz = 0, speed = 0;
+    if (g.hostile && combat.state !== 'dead' && mb.stun <= 0) {
+      if (mb.gun && d > 4 && d < 26) {
+        // hold back and shoot
+        if (d > 14) { mx = dx / d; mz = dz / d; speed = 4.5; }
+        if (mb.cd <= 0) { mb.cd = 1.1 + Math.random() * 0.6; gangFire(mb); }
+      } else if (d > 1.3) { mx = dx / d; mz = dz / d; speed = 5.8; }
+      else if (mb.atk <= 0 && mb.swing <= 0 && player.down <= 0) { mb.swing = 0.42; mb.struck = false; mb.atk = 1.1 + Math.random() * 0.5; if (Math.random() < 0.4) gangLine(mb, 'atk'); }
+      mb.face = Math.atan2(dx, dz);
+    } else if (mb.stun <= 0) {
+      // loiter: drift about the home spot, face anyone who comes close
+      const hx = mb.home[0] - mb.x, hz = mb.home[1] - mb.z, hd = Math.hypot(hx, hz);
+      if (hd > 3) { mx = hx / hd; mz = hz / hd; speed = mb.returning ? 2.2 : 1.2; } else mb.returning = false;
+      if (d < 9 && combat.state !== 'dead' && !veh.active) {
+        mb.face = angLerp(mb.face, Math.atan2(dx, dz), 1 - Math.exp(-dt * 4));
+        if (rep[g.id] >= 3) { if (Math.random() < dt * 0.3) gangLine(mb, 'friendly'); }
+        else {
+          g.trespass += dt * (d < 4 ? 2 : 1);
+          if (Math.random() < dt * 0.35) gangLine(mb, 'hi');
+          if (g.trespass > 9) provoke(g);
+        }
+      } else g.trespass = Math.max(0, g.trespass - dt * 0.3);
+    }
+    // the strike lands at the end of the wind-up
+    if (mb.swing > 0) {
+      mb.swing -= dt;
+      if (!mb.struck && mb.swing < 0.15) {
+        mb.struck = true;
+        if (d < 1.9 && player.down <= 0 && !(player.iframes > 0) && combat.state !== 'dead') {
+          hurt(g.weapon === 'knife' ? 9 : 7, 'gang'); player.flinch = 0.32; bloodSpray(player.x, 1.3, player.z, dx / d, dz / d, 6);
+          if (!veh.active && !player.rag && Math.random() < 0.3) { player.rag = ragdollify(player.mesh, [dx / d * 5, 2.4, dz / d * 5], true); player.down = 1.4; }
+          else { player.kx = (player.kx || 0) + dx / d * 4; player.kz = (player.kz || 0) + dz / d * 4; }
+        }
+      }
+    }
+    mb.vx = lerp(mb.vx, mx * speed, 1 - Math.exp(-dt * 8)); mb.vz = lerp(mb.vz, mz * speed, 1 - Math.exp(-dt * 8));
+    [mb.x, mb.z] = moveSolid(world, mb.x, mb.z, mb.vx * dt, mb.vz * dt);
+    const sp = Math.hypot(mb.vx, mb.vz);
+    if (sp > 0.4) mb.face = angLerp(mb.face, Math.atan2(mb.vx, mb.vz), 1 - Math.exp(-dt * 10));
+    mb.mesh.position.set(mb.x, G(mb.x, mb.z), mb.z); mb.mesh.rotation.y = mb.face;
+    animChar(mb.mesh, sp, dt);
+    const u = mb.mesh.userData;
+    if (mb.swing > 0) { u.arms[1].rotation.x = lerp(-2.6, 0.9, clamp(mb.swing / 0.42, 0, 1)); }
+    else if (g.hostile && mb.gun) { u.arms[1].rotation.x = -1.5; u.elbows[1].rotation.x = 0; }
+    // you can run them over
+    if (veh.active) {
+      const vd = veh.active, S = VSPEC[vd.kind], [lx, lz] = toLocal({ x: vd.x, z: vd.z }, vd.h, mb.x, mb.z);
+      if (Math.abs(lx) < S.half[0] + 0.45 && Math.abs(lz) < S.half[1] + 0.45 && Math.abs(vd.v) > 3.5) { const s = Math.sign(vd.v); hitGang(mb, 99, Math.sin(vd.h) * s, Math.cos(vd.h) * s, Math.abs(vd.v) * 0.7); }
+    }
+  }
+}
+function gangFire(mb) {
+  panicAround(mb.x, mb.z, 24);
+  const a = new THREE.Vector3(); mb.muzzle.getWorldPosition(a);
+  const tx = player.x, tz = player.z, ty = G(player.x, player.z) + 1.1, d = Math.hypot(tx - a.x, tz - a.z) || 1;
+  const sp = 0.07 + Math.min(0.08, player.speed * 0.01) + (veh.active ? 0.03 : 0); // they're worse shots than the police
+  const ang = Math.atan2(tx - a.x, tz - a.z) + (Math.random() - 0.5) * sp * 2, pitch = (ty - a.y) / d + (Math.random() - 0.5) * sp;
+  const V = 80, m = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.6), new THREE.MeshBasicMaterial({ color: 0xffe08a }));
+  m.position.copy(a); m.lookAt(a.x + Math.sin(ang), a.y + pitch, a.z + Math.cos(ang)); scene.add(m);
+  copShots.push({ m, x: a.x, y: a.y, z: a.z, vx: Math.sin(ang) * V, vy: pitch * V, vz: Math.cos(ang) * V, life: 0.6, src: 'gang' });
+}
+function hitGang(mb, dmg, dx, dz, knock) {
+  if (!gangMembers.includes(mb)) return;
+  const g = mb.gang;
+  mb.hp -= dmg; mb.stun = 0.3; mb.vx += dx * knock; mb.vz += dz * knock;
+  bloodSpray(mb.x, 1.2, mb.z, dx, dz, dmg > 5 ? 18 : 8);
+  addHeat(0.5); // the police care, but not that much
+  provoke(g);
+  if (mb.hp > 0) { if (Math.random() < 0.5) gangLine(mb, 'hurt'); return; }
+  gangMembers.splice(gangMembers.indexOf(mb), 1);
+  const rd = ragdollify(mb.mesh, [dx * Math.min(knock * 0.5, 12), 1.6 + Math.min(knock * 0.08, 3), dz * Math.min(knock * 0.5, 12)]);
+  bloodPool(rd); goreOnKnockout(rd, dmg, dx, dz);
+  spawnCash(mb.x, mb.z, 15 + 5 * Math.floor(Math.random() * 8));
+  // a grudge with them, and respect from their rivals
+  rep[g.id] = Math.max(-5, rep[g.id] - 1);
+  const rivals = GANGS.filter((o) => o !== g);
+  for (const o of rivals) rep[o.id] = Math.min(5, rep[o.id] + 0.5);
+  store.set('rep', rep);
+  if (!gangMembers.some((m) => m.gang === g)) { toast(`<b>${g.name} scattered</b>Respect from ${rivals.map((o) => o.name).join(' and ')}.`, 2600); g.hostile = false; setTimeout(() => { if (g.spawned) { g.spawned = false; } }, 60000); }
+}
+
+// ---------- the realistic body (trial): rounded, tapered limbs and a long coat that swings ----------
+function makeCharReal(p) {
+  const root = new THREE.Group(), hipY = 1.0;
+  const hips = new THREE.Group(); hips.position.y = hipY; root.add(hips);
+  const M = (geo, col, parent, x, y, z, side) => { const m = new THREE.Mesh(geo, side ? new THREE.MeshLambertMaterial({ color: col, side: THREE.DoubleSide }) : lam(col)); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m; };
+  const limb = (r0, r1, h) => { const g = new THREE.CylinderGeometry(r0, r1, h, 10); g.translate(0, -h / 2, 0); return g; };
+  const coat = p.coat, legsC = p.legs, skin = p.skin;
+  const torso = new THREE.Group(); torso.position.y = 0.3; hips.add(torso);
+  M(new THREE.CapsuleGeometry(0.135, 0.3, 4, 12), coat, torso, 0, 0.09, 0).scale.set(1.32, 1, 0.86);       // chest in the coat
+  M(new THREE.CapsuleGeometry(0.065, 0.3, 4, 8), coat, torso, 0, 0.25, 0).rotation.z = Math.PI / 2;           // rounded shoulders
+  M(new THREE.CapsuleGeometry(0.12, 0.12, 4, 10), legsC, torso, 0, -0.27, 0).scale.set(1.25, 1, 0.85);       // pelvis
+  M(new THREE.BoxGeometry(0.1, 0.3, 0.02), 0xf4f0ea, torso, 0, 0.12, 0.118);                                  // shirt
+  M(new THREE.BoxGeometry(0.035, 0.24, 0.02), p.tie, torso, 0, 0.1, 0.13);                                     // tie
+  M(new THREE.CylinderGeometry(0.11, 0.16, 0.09, 12, 1, true), coat, torso, 0, 0.33, -0.01, true);           // collar
+  M(limb(0.05, 0.055, 0.1), skin, torso, 0, 0.42, 0);                                                         // neck
+  // coat skirt: back and two front panels hung from the waist, open at the front
+  const panel = (t0, tl) => { const g = new THREE.CylinderGeometry(0.17, 0.31, 0.92, 12, 1, true, t0, tl); g.translate(0, -0.46, 0); return g; };
+  const skirt = [];
+  for (const [t0, tl] of [[0.28, 1.62], [Math.PI * 2 - 1.9, 1.62], [1.9, Math.PI * 2 - 3.8]]) {
+    const piv = new THREE.Group(); piv.position.y = -0.16; torso.add(piv);
+    M(panel(t0, tl), coat, piv, 0, 0, 0, true); skirt.push(piv);
+  }
+  const head = new THREE.Group(); head.position.y = 0.82; hips.add(head);
+  M(new THREE.SphereGeometry(0.112, 14, 10), skin, head, 0, 0, 0.005).scale.set(1, 1.2, 1.06);
+  M(new THREE.SphereGeometry(0.124, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.56), p.hair, head, 0, 0.025, -0.005).scale.set(1, 1.14, 1.08);
+  M(new THREE.CylinderGeometry(0.128, 0.142, 0.2, 14, 1, true, Math.PI * 0.55, Math.PI * 0.9), p.hair, head, 0, -0.04, -0.005, true); // bob at the back
+  M(new THREE.CylinderGeometry(0.128, 0.134, 0.08, 14, 1, true, -0.9, 1.8), p.hair, head, 0, 0.075, 0.004, true);                     // fringe
+  const legs = [], knees = [], arms = [], elbows = [], hands = [];
+  for (const sd of [-1, 1]) {
+    const hip = new THREE.Group(); hip.position.set(sd * 0.095, -0.04, 0); hips.add(hip);
+    M(limb(0.078, 0.06, 0.46), legsC, hip, 0, 0, 0);
+    const knee = new THREE.Group(); knee.position.y = -0.46; hip.add(knee);
+    M(limb(0.058, 0.044, 0.44), legsC, knee, 0, 0, 0);
+    M(new THREE.CapsuleGeometry(0.045, 0.15, 4, 8), p.shoe, knee, 0, -0.47, 0.05).rotation.x = Math.PI / 2;
+    legs.push(hip); knees.push(knee);
+    const shoulder = new THREE.Group(); shoulder.position.set(sd * 0.215, 0.55, 0); hips.add(shoulder);
+    M(limb(0.056, 0.047, 0.3), coat, shoulder, 0, 0, 0);
+    const elbow = new THREE.Group(); elbow.position.y = -0.3; shoulder.add(elbow);
+    M(limb(0.048, 0.042, 0.27), coat, elbow, 0, 0, 0);
+    const hand = new THREE.Group(); hand.position.y = -0.3; elbow.add(hand);
+    M(new THREE.SphereGeometry(0.045, 8, 6), skin, hand, 0, 0, 0).scale.set(0.85, 1.25, 0.6);
+    arms.push(shoulder); elbows.push(elbow); hands.push(hand);
+  }
+  root.userData = { hips, torso, head, legs, knees, arms, elbows, hands, phase: 0, t: 0, lean: 0, roll: 0, hipY, stride: 1.4, real: true, coat: skirt,
+    rag: { torso: [0.18, 0.36, 0.12], torsoOff: [0, -0.05, 0], head: [0.12, 0.15, 0.13], leg: [0.07, 0.48, 0.08], legOff: -0.48, arm: [0.05, 0.31, 0.05], armOff: -0.31 } };
+  return root;
+}
+// the coat tails: fronts follow the thighs, the back lifts as you speed up
+function animCoat(u, speed, dt) {
+  const k = 1 - Math.exp(-dt * 7), run = clamp((speed - 2) / 7, 0, 1);
+  const [fl, fr, back] = u.coat;
+  fl.rotation.x = lerp(fl.rotation.x, Math.min(0, u.legs[1].rotation.x) * 0.95 - 0.05, k); fl.rotation.z = lerp(fl.rotation.z, -0.04 - run * 0.08, k);
+  fr.rotation.x = lerp(fr.rotation.x, Math.min(0, u.legs[0].rotation.x) * 0.95 - 0.05, k); fr.rotation.z = lerp(fr.rotation.z, 0.04 + run * 0.08, k);
+  back.rotation.x = lerp(back.rotation.x, 0.06 + run * 0.6 + Math.max(u.legs[0].rotation.x, u.legs[1].rotation.x, 0) * 0.5 + Math.sin(u.t * 9) * 0.03 * run, k);
+}
+
 async function start(saved) {
   saved = saved || {};
   const status = $('status');
@@ -3951,6 +4244,7 @@ async function start(saved) {
   }
   world = build(D);
   buildPhysTerrain();
+  buildNightLights(world);
   console.log('cambers stats', JSON.stringify(world.stats));
   seed = 99;
   // buses carry real Camberwell route numbers; cars share the main roads
@@ -3972,6 +4266,7 @@ async function start(saved) {
   $('bloodBtn').textContent = ['Off', 'On', 'Gore'][blood.mode]; $('lookBtn').textContent = LOOKS[lookIx].name;
   buildMini(world);
   setupShop(world, D);
+  initGangs(); drawTurfs();
   buildPlaces();
   buildPlayerMesh(); updateWallet();
   $('modelBtn').addEventListener('click', () => {
@@ -3979,6 +4274,13 @@ async function start(saved) {
     store.set('pmodel', store.get('pmodel') === 'real' ? 'classic' : 'real'); buildPlayerMesh();
   });
   $('shopBtn').addEventListener('click', () => openShop());
+  $('todBtn').textContent = TOD_NAMES[TOD.mode]; $('todBtn').addEventListener('click', () => setTOD((TOD.mode + 1) % 3));
+  $('freeBtn').textContent = freeWeapons() ? 'All free' : 'Shop';
+  $('freeBtn').addEventListener('click', () => {
+    store.set('freeWeapons', !freeWeapons()); $('freeBtn').textContent = freeWeapons() ? 'All free' : 'Shop';
+    if (!hasWeapon(WEAPONS[combat.weapon].id)) setWeapon(0);
+    toast(freeWeapons() ? '<b>All weapons free</b>F or the weapon button cycles through everything.' : '<b>Shop prices back</b>Only what you’ve bought.', 2000);
+  });
   $('closeShop').addEventListener('click', () => closeShop());
   const pos = saved.pos || store.get('pos');
   const [gx, gz] = toXZ(51.47425, -0.09238);
@@ -3997,6 +4299,6 @@ $('start').addEventListener('click', () => {
 window.claude?.hot?.snapshot?.(() => ({ pos: [player.x, player.z, player.face, cam.yaw] }));
 requestAnimationFrame(frame);
 window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
-window.__cambers = { couriers, hitCourier, knockCourier, wallet, owned, cashDrops, SHOP, openShop, closeShop, spawnCash, buildPlayerMesh, setWeapon, WEAPONS, throwOff, player, cam, get world() { return world; }, G, hitCivilian, copShots, veh, drivables, enterVehicle, exitVehicle, blood, bubbles, combat, wanted, police, ragdolls, spawnAlien, get ufo() { return ufo; }, dogs, physObjs, movers, toXZ, teleport, renderer, scene };
+window.__cambers = { TOD, GANGS, gangMembers, hitGang, rep, couriers, hitCourier, knockCourier, wallet, owned, cashDrops, SHOP, openShop, closeShop, spawnCash, buildPlayerMesh, setWeapon, WEAPONS, throwOff, player, cam, get world() { return world; }, G, hitCivilian, copShots, veh, drivables, enterVehicle, exitVehicle, blood, bubbles, combat, wanted, police, ragdolls, spawnAlien, get ufo() { return ufo; }, dogs, physObjs, movers, toXZ, teleport, renderer, scene };
 })();
 </script>

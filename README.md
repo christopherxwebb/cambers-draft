@@ -29,6 +29,13 @@ names all come from OpenStreetMap.
   Some are dealers: faster, weaving onto the pavement, knocking people over and pulling
   up for handovers. Knock a dealer off and nobody calls the police, and he drops a fair
   bit of cash; either way you can take the moped. They always swerve round children and dogs.
+- **Day and night:** a 20-minute day (clock top right) with dusk skies, lit windows and
+  sodium streetlight pools after dark. Menu → Time switches between Cycle, Day and Night.
+- **Gangs** (fictional, satirical): The Flat Whites (Camberwell Grove), Big Puff Crew (by
+  the Peckham Road vape shops) and The Camberwell Beauties (Camberwell Green). Their turf
+  shows on the minimap. Hang about too long or hit one and the whole crew comes for you;
+  some carry guns. Knock them out for cash: they hold a grudge, and their rivals respect you.
+- **Weapons setting:** Menu → Weapons switches between Shop and All free.
 - **Vape shops** (fictional) with garish neon fronts on the high streets, clustered
   where Peckham Road meets Camberwell Church Street.
 - **Wanted level:** hurting adults raises up to five stars and the Met gives chase,
