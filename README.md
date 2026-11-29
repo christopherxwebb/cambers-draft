@@ -18,7 +18,9 @@ names all come from OpenStreetMap.
   ragdoll. From four stars, armed response officers hold back at range, aim with a
   laser sight and fire bursts; keep moving and break line of sight. Get caught and
   you're Nicked.
-- **Blood:** off by default; the Blood chip turns on pixel splats and pools that stay.
+- **Blood:** the Blood chip cycles Off (default), On (pixel splats and pools that stay)
+  and Gore (heavier blood, spurting wounds, smear trails, severed limbs and heads).
+  Children and dogs are never harmed.
 - **Look:** PC-98 (default), Pixel or Smooth rendering.
 - **Places:** jump to landmarks such as Camberwell Green, Brunswick Park or
   Denmark Hill station.
