@@ -14,7 +14,10 @@ names all come from OpenStreetMap.
   Adults and police go flying; children and dogs always jump clear.
 - **Wanted level:** hurting adults raises up to five stars and the Met gives chase,
   shouting as they come. Stars only fade after 8 s with no officer within 35 m.
-  Stop your car near them and they'll drag you out. Get caught and you're Nicked.
+  Stop your car near them and they'll drag you out. Baton hits knock you flying as a
+  ragdoll. From four stars, armed response officers hold back at range, aim with a
+  laser sight and fire bursts; keep moving and break line of sight. Get caught and
+  you're Nicked.
 - **Blood:** off by default; the Blood chip turns on pixel splats and pools that stay.
 - **Look:** PC-98 (default), Pixel or Smooth rendering.
 - **Places:** jump to landmarks such as Camberwell Green, Brunswick Park or

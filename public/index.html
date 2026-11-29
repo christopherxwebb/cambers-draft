@@ -1981,11 +1981,11 @@ function hurt(dmg, from) {
     combat.state = 'dead'; player.down = 1e9;
     if (veh.active) exitVehicle();
     if (!player.rag) player.rag = ragdollify(player.mesh, [0, 1.5, 0], true);
-    const nicked = from === 'police';
+    const nicked = from === 'police' || from === 'armed';
     $('deadTitle').textContent = nicked ? 'Nicked' : 'Knocked out';
     if (nicked && wanted.runT > wanted.best) { wanted.best = wanted.runT; store.set('bestRun', wanted.best); }
     if (combat.wave > combat.best) { combat.best = combat.wave; store.set('bestWave', combat.best); }
-    if (nicked) $('deadText').textContent = `The Met caught up with you on ${streetAt(world, player.x, player.z) || 'the streets of SE5'} after ${fmtT(wanted.runT)} on the run, at ${'★'.repeat(Math.max(1, wanted.maxStars))}. Best run: ${fmtT(Math.max(wanted.best, wanted.runT))}.`; else $('deadText').textContent = `You held ${streetAt(world, player.x, player.z) || 'Camberwell'} until wave ${combat.wave}, with ${combat.kills} alien${combat.kills === 1 ? '' : 's'} down. Best: wave ${combat.best}.`;
+    if (from === 'armed') $('deadText').textContent = `Armed police put an end to it on ${streetAt(world, player.x, player.z) || 'the streets of SE5'} after ${fmtT(wanted.runT)} on the run, at ${'★'.repeat(Math.max(1, wanted.maxStars))}. Best run: ${fmtT(Math.max(wanted.best, wanted.runT))}.`; else if (nicked) $('deadText').textContent = `The Met caught up with you on ${streetAt(world, player.x, player.z) || 'the streets of SE5'} after ${fmtT(wanted.runT)} on the run, at ${'★'.repeat(Math.max(1, wanted.maxStars))}. Best run: ${fmtT(Math.max(wanted.best, wanted.runT))}.`; else $('deadText').textContent = `You held ${streetAt(world, player.x, player.z) || 'Camberwell'} until wave ${combat.wave}, with ${combat.kills} alien${combat.kills === 1 ? '' : 's'} down. Best: wave ${combat.best}.`;
     $('dead').hidden = false;
   }
 }
@@ -1994,7 +1994,7 @@ function resetCombat() {
   combat.aliens = []; combat.hp = combat.maxHp; combat.wave = 0; combat.kills = 0; combat.state = 'calm'; combat.calm = 4; combat.spawnLeft = 0;
   if (ufo) ufo.visible = false;
   if (veh.active) exitVehicle();
-  for (const of of police) scene.remove(of.mesh); police.length = 0; wanted.heat = 0; wanted.stars = 0; wanted.runT = 0; wanted.maxStars = 0; drawStars();
+  for (const of of police) { scene.remove(of.mesh); if (of.laser) scene.remove(of.laser); } police.length = 0; for (const s of copShots) scene.remove(s.m); copShots.length = 0; wanted.heat = 0; wanted.stars = 0; wanted.runT = 0; wanted.maxStars = 0; drawStars();
   if (player.rag) { [player.x, player.z] = unragdoll(player.rag); player.rag = null; [player.x, player.z] = freeSpot(player.x, player.z); }
   player.down = 0; $('dead').hidden = true;
 }
@@ -2189,19 +2189,106 @@ function makeOfficer() {
   o.traverse((m) => { if (m.isMesh) m.castShadow = true; });
   return o;
 }
+// Armed response: black kit, baseball cap, carbine held across the chest
+function makeArmedOfficer() {
+  const o = makeChar({ top: 0x15161c, sleeve: 0x15161c, legs: 0x1b1d26, skin: pick(PALETTE.skin), hair: 0x1b1410, shoe: 0x0c0c0e });
+  const u = o.userData;
+  const cap = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.14, 0.5), lam(0x0c0c10)); cap.position.y = 0.27; u.head.add(cap);
+  const peak = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.04, 0.22), lam(0x0c0c10)); peak.position.set(0, 0.21, 0.3); u.head.add(peak);
+  const band = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.05, 0.52), lam(0xd9dde4)); band.position.y = 0.21; u.head.add(band);
+  const vest = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.2, 0.36), lam(0xd9dde4)); vest.position.set(0, 0.42, 0); u.torso.add(vest);
+  const gun = new THREE.Group(); u.hands[1].add(gun); gun.position.set(-0.05, -0.02, 0.05);
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.14, 0.7), lam(0x1d1f24)); body.position.z = 0.25; gun.add(body);
+  const mag = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.18, 0.08), lam(0x1d1f24)); mag.position.set(0, -0.14, 0.2); gun.add(mag);
+  const muzzle = new THREE.Object3D(); muzzle.position.z = 0.62; gun.add(muzzle);
+  o.traverse((m) => { if (m.isMesh) m.castShadow = true; });
+  u.muzzle = muzzle;
+  return o;
+}
 function spawnOfficer() {
+  const armedWanted = [0, 0, 0, 0, 2, 4][wanted.stars], armed = police.filter((o) => o.armed).length < armedWanted;
   for (let t = 0; t < 30; t++) {
     const a = rnd() * 6.283, r = 40 + rnd() * 25, x = player.x + Math.cos(a) * r, z = player.z + Math.sin(a) * r;
     if (world.insideBuilding(x, z) || world.onCarriageway(x, z, 0)) continue;
-    const mesh = makeOfficer(); scene.add(mesh);
-    police.push({ mesh, x, z, hp: 4, vx: 0, vz: 0, face: 0, atk: 1, stun: 0, speed: 5.6 + wanted.stars * 0.35 });
+    const mesh = armed ? makeArmedOfficer() : makeOfficer(); scene.add(mesh);
+    police.push({ mesh, x, z, hp: armed ? 5 : 4, vx: 0, vz: 0, face: 0, atk: 1, stun: 0, speed: (armed ? 5.0 : 5.6) + wanted.stars * 0.35, armed, aim: 0, burst: 0, fireCd: 1 });
+    if (armed && !police.some((o) => o.armed && o !== police[police.length - 1])) toast('<b>Armed police deployed</b>They shoot from range. Break line of sight.', 2600);
     return;
   }
+}
+// clear line of sight between two points at chest height (buildings block it)
+function lineOfSight(ax, az, bx, bz) {
+  const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 1.2);
+  for (let i = 1; i < n; i++) { const t = i / n, b = world.buildingAt(lerp(ax, bx, t), lerp(az, bz, t)); if (b && b.h > 1.3) return false; }
+  return true;
+}
+const copShots = [];
+const laserMat = new THREE.LineBasicMaterial({ color: 0xff2a2a });
+const flashMat = new THREE.MeshBasicMaterial({ color: 0xfff2a0 });
+function armedTick(of, dt, dx, dz, d) {
+  const u = of.mesh.userData;
+  // hold a firing distance of 9-20 m, close in if further, back off if you rush them
+  let mx = 0, mz = 0;
+  if (d > 20) { mx = dx / d * of.speed; mz = dz / d * of.speed; }
+  else if (d < 7) { mx = -dx / d * 2.6; mz = -dz / d * 2.6; }
+  const sees = d < 30 && lineOfSight(of.x, of.z, player.x, player.z) && !player.rag;
+  of.aim = sees ? of.aim + dt : Math.max(0, of.aim - dt * 2);
+  of.fireCd -= dt;
+  if (sees) { of.face = angLerp(of.face, Math.atan2(dx, dz), 1 - Math.exp(-dt * 10)); if (d <= 20) { mx *= 0.3; mz *= 0.3; } }
+  if (of.aim > 0.75 && of.fireCd <= 0 && of.burst <= 0) { of.burst = 3; of.burstT = 0; if (Math.random() < 0.5) say(of.mesh, 'armed', { cop: true }); }
+  if (of.burst > 0) { of.burstT -= dt; if (of.burstT <= 0) { copFire(of); of.burst--; of.burstT = 0.13; if (of.burst === 0) of.fireCd = 1.4 + Math.random(); } }
+  // laser sight while aiming
+  if (!of.laser) { of.laser = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), laserMat); scene.add(of.laser); }
+  of.laser.visible = sees && of.aim > 0.2;
+  if (of.laser.visible) {
+    const a = new THREE.Vector3(); u.muzzle.getWorldPosition(a);
+    const pa = of.laser.geometry.attributes.position; pa.setXYZ(0, a.x, a.y, a.z); pa.setXYZ(1, player.x, 1.25, player.z); pa.needsUpdate = true; of.laser.geometry.computeBoundingSphere();
+  }
+  return [mx, mz, sees];
+}
+function poseAim(of) {
+  const u = of.mesh.userData;
+  u.arms[1].rotation.x = -1.5; u.arms[1].rotation.z = 0.25; u.elbows[1].rotation.x = -0.15;
+  u.arms[0].rotation.x = -1.35; u.arms[0].rotation.z = -0.55; u.elbows[0].rotation.x = -0.7;
+  u.head.rotation.x = 0.05;
+}
+function copFire(of) {
+  const u = of.mesh.userData, a = new THREE.Vector3(); u.muzzle.getWorldPosition(a);
+  const tx = player.x, tz = player.z, ty = 1.1, d = Math.hypot(tx - a.x, tz - a.z) || 1;
+  const sp = 0.035 + Math.min(0.08, player.speed * 0.008) + (veh.active ? 0.03 : 0); // harder to hit you on the move
+  const ang = Math.atan2(tx - a.x, tz - a.z) + (Math.random() - 0.5) * sp * 2, pitch = (ty - a.y) / d + (Math.random() - 0.5) * sp;
+  const V = 90, m = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.7), flashMat);
+  m.position.copy(a); m.lookAt(a.x + Math.sin(ang), a.y + pitch, a.z + Math.cos(ang)); scene.add(m);
+  copShots.push({ m, x: a.x, y: a.y, z: a.z, vx: Math.sin(ang) * V, vy: pitch * V, vz: Math.cos(ang) * V, life: 0.6 });
+  // muzzle flash
+  const f = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 0.22), flashMat); f.position.copy(a); scene.add(f); setTimeout(() => scene.remove(f), 60);
+}
+function copShotsTick(dt) {
+  for (let i = copShots.length - 1; i >= 0; i--) {
+    const s = copShots[i], nx = s.x + s.vx * dt, ny = s.y + s.vy * dt, nz = s.z + s.vz * dt;
+    let hit = false;
+    // segment vs the player's body (or the car they're in)
+    const sx = nx - s.x, sz = nz - s.z, L = sx * sx + sz * sz, t = L ? clamp(((player.x - s.x) * sx + (player.z - s.z) * sz) / L, 0, 1) : 0;
+    const px = s.x + sx * t, pz = s.z + sz * t, py = s.y + (ny - s.y) * t;
+    const r = veh.active ? VSPEC[veh.active.kind].half[0] + 0.4 : 0.42;
+    if (combat.state !== 'dead' && Math.hypot(px - player.x, pz - player.z) < r && py > 0 && py < 1.9) { hit = true; const sp = Math.hypot(s.vx, s.vz) || 1; shotPlayer(s.vx / sp, s.vz / sp); }
+    if (!hit) { const b = world.buildingAt(nx, nz); if ((b && ny < b.h) || ny < 0) hit = true; }
+    s.x = nx; s.y = ny; s.z = nz; s.life -= dt; s.m.position.set(nx, ny, nz);
+    if (hit || s.life <= 0) { scene.remove(s.m); s.m.geometry.dispose(); copShots.splice(i, 1); }
+  }
+}
+function shotPlayer(dx, dz) {
+  if (player.iframes > 0 && !veh.active) return;
+  if (veh.active) { hurt(5, 'armed'); cam.shake = 0.15; return; }
+  hurt(10, 'armed'); cam.shake = 0.25; bloodSpray(player.x, 1.3, player.z, dx, dz, 8);
+  player.flinch = 0.3;
+  // a solid hit can put you on the floor
+  if (!player.rag && combat.state !== 'dead' && (Math.random() < 0.3 || combat.hp < 30)) { player.rag = ragdollify(player.mesh, [dx * 5, 2.2, dz * 5], true); player.down = 1.5; }
 }
 function hitOfficer(of, dmg, dx, dz, knock) {
   of.hp -= dmg; of.stun = 0.3; of.vx += dx * knock; of.vz += dz * knock; addHeat(2);
   bloodSpray(of.x, 1.2, of.z, dx, dz, dmg > 5 ? 18 : 8);
-  if (of.hp <= 0) { police.splice(police.indexOf(of), 1); bloodPool(ragdollify(of.mesh, [dx * knock, 2.5, dz * knock])); }
+  if (of.hp <= 0) { if (of.laser) scene.remove(of.laser); police.splice(police.indexOf(of), 1); bloodPool(ragdollify(of.mesh, [dx * knock, 2.5, dz * knock])); }
   else if (Math.random() < 0.6) say(of.mesh, 'hit', { cop: true });
 }
 function policeTick(dt) {
@@ -2222,13 +2309,15 @@ function policeTick(dt) {
     if (wanted.stars === 0 || combat.state === 'dead') {
       // stand down and walk off
       mx = -dx / d * 2; mz = -dz / d * 2;
-      if (d > 70) { scene.remove(of.mesh); police.splice(i, 1); continue; }
+      if (d > 70) { scene.remove(of.mesh); if (of.laser) scene.remove(of.laser); police.splice(i, 1); continue; }
+    } else if (of.armed) {
+      if (of.stun <= 0) { const r = armedTick(of, dt, dx, dz, d); mx = r[0]; mz = r[1]; }
     } else if (of.stun <= 0) {
       const reach = veh.active ? 2.6 : 1.5;
       if (of.swing > 0) {
         // committed to the strike: plant feet, square up, and only connect at the bottom of the swing
         of.swing -= dt; of.face = angLerp(of.face, Math.atan2(dx, dz), 1 - Math.exp(-dt * 14));
-        if (!of.struck && of.swing < BATON.strike) { of.struck = true; if (d < 1.9 && !player.rag && !veh.active) landBaton(of, dx / d, dz / d); else say(of.mesh, 'miss', { cop: true }); }
+        if (!of.struck && of.swing < BATON.strike) { of.struck = true; if (d < 1.9 && !player.rag && !veh.active && !(player.iframes > 0)) landBaton(of, dx / d, dz / d); else say(of.mesh, 'miss', { cop: true }); }
       }
       else if (d > reach) { mx = dx / d * of.speed; mz = dz / d * of.speed; }
       else if (veh.active) { if (Math.abs(veh.active.v) < 1.5 && of.atk <= 0) { of.atk = 1; say(of.mesh, 'car', { cop: true }); exitVehicle(); hurt(6, 'police'); } }
@@ -2246,6 +2335,8 @@ function policeTick(dt) {
     of.mesh.position.set(of.x, 0, of.z); of.mesh.rotation.y = of.face;
     animChar(of.mesh, sp, dt);
     if (of.swing > 0) poseBaton(of);
+    if (of.armed && of.aim > 0.15 && of.stun <= 0) poseAim(of);
+    if (of.laser && (of.armed && (wanted.stars === 0 || combat.state === 'dead'))) of.laser.visible = false;
   }
 }
 // Baton strike: 0.38 s wind-up overhead, 0.16 s chop down; the hit lands at the end of the chop.
@@ -2266,7 +2357,8 @@ function poseBaton(of) {
 let hitFx = null;
 function landBaton(of, nx, nz) {
   hurt(7 + wanted.stars * 2, 'police');
-  player.kx = nx * 5.5; player.kz = nz * 5.5; player.flinch = 0.32; cam.shake = 0.3;
+  cam.shake = 0.3; of.atk = 2.2; // give you a moment to get back up before the next swing
+  if (!player.rag && combat.state !== 'dead') { player.rag = ragdollify(player.mesh, [nx * 6.5, 3.2, nz * 6.5], true); player.down = 1.7; }
   bloodSpray(player.x, 1.5, player.z, nx, nz, 6);
   if (Math.random() < 0.35) say(of.mesh, 'strike', { cop: true });
   // a little pixel impact star at the player's head
@@ -2442,6 +2534,7 @@ const LINES = {
   miss: ['Slippery little sod!', 'Come ‘ere!'],
   hit: ["Oi! That's assaulting an officer, that is!", 'Argh, my helmet!', "Right. You've done it now.", 'Officer down! Well, sort of!'],
   car: ['Out the car! NOW!', 'Pull over!', 'Oi! Stop the vehicle!', "That ain't your motor!"],
+  armed: ['ARMED POLICE! DROP THE WEAPON!', 'Armed police! Get on the ground!', 'Show me your hands!', 'Shots fired! Shots fired!', 'Target on the move!', 'Down! DOWN! NOW!'],
   lost: ["Where'd they go?", "Lost 'em, sarge.", "Bloody hell, they're quick.", 'Gone. Proper gone.'],
   civHit: ["Oi! What you playing at?!", 'Mate, what the hell?!', 'Leave it out!', 'Somebody call the police!', 'You mad?!', 'Are you having a laugh?!', 'Bruv, ALLOW IT!'],
   civPanic: ['Run!', 'Oh my days!', 'Allow it!', 'Nah, nah, nah!', 'Leg it!'],
@@ -2644,7 +2737,10 @@ function frame(now) {
   if (player.rag) {
     const tb = player.rag.parts[0].body.position; player.x = tb.x; player.z = tb.z;
     player.down -= dt;
-    if (player.down <= 0 && combat.state !== 'dead') { unragdoll(player.rag); player.rag = null; [player.x, player.z] = freeSpot(player.x, player.z); }
+    if (player.down <= 0 && combat.state !== 'dead') { unragdoll(player.rag); player.rag = null; [player.x, player.z] = freeSpot(player.x, player.z); player.iframes = 0.9; }
+  }
+  if (player.iframes > 0) { player.iframes -= dt; player.mesh.visible = veh.active ? player.mesh.visible : (Math.floor(player.iframes * 12) % 2 === 0);
+    if (player.iframes <= 0) player.mesh.visible = !veh.active || veh.active.kind !== 'car';
   }
   resolveContacts(dt);
   const pm = player.mesh;
@@ -2658,7 +2754,7 @@ function frame(now) {
     player.flinch -= dt; const f = Math.max(0, player.flinch) / 0.32, u = pm.userData;
     u.hips.rotation.x -= 0.45 * f; u.head.rotation.x -= 0.5 * f; u.arms.forEach((a) => (a.rotation.x -= 0.9 * f));
   }
-  if (started) policeTick(dt);
+  if (started) { policeTick(dt); copShotsTick(dt); }
   stepRagdolls(dt);
   if (started) combatTick(dt);
   stepPhysics(dt);
@@ -2807,6 +2903,6 @@ $('start').addEventListener('click', () => {
 window.claude?.hot?.snapshot?.(() => ({ pos: [player.x, player.z, player.face, cam.yaw] }));
 requestAnimationFrame(frame);
 window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
-window.__cambers = { player, cam, get world() { return world; }, veh, drivables, enterVehicle, exitVehicle, blood, bubbles, combat, wanted, police, ragdolls, spawnAlien, get ufo() { return ufo; }, dogs, physObjs, movers, toXZ, teleport, renderer, scene };
+window.__cambers = { player, cam, get world() { return world; }, copShots, veh, drivables, enterVehicle, exitVehicle, blood, bubbles, combat, wanted, police, ragdolls, spawnAlien, get ufo() { return ufo; }, dogs, physObjs, movers, toXZ, teleport, renderer, scene };
 })();
 </script>
