@@ -17,11 +17,11 @@ const flat = (geom) => geom.flatMap((g) => [px(g.lon), pz(g.lat)]);
 
 // Carriageway widths kerb to kerb (metres), sized to typical inner-London streets.
 const ROAD = {
-  motorway: [12, 0], trunk: [10.5, 0], primary: [9.5, 0], secondary: [8.5, 0],
-  tertiary: [7.5, 0], unclassified: [6.5, 0], residential: [6, 0], living_street: [5, 0],
-  service: [3.5, 1], pedestrian: [5, 2], footway: [2, 3], path: [1.8, 3],
+  motorway: [13.5, 0], trunk: [12, 0], primary: [11, 0], secondary: [9.8, 0],
+  tertiary: [8.6, 0], unclassified: [7.5, 0], residential: [7, 0], living_street: [5.8, 0],
+  service: [4, 1], pedestrian: [5, 2], footway: [2, 3], path: [1.8, 3],
   cycleway: [2, 3], steps: [2, 3], track: [2.8, 3],
-  primary_link: [6.5, 0], secondary_link: [6, 0], tertiary_link: [6, 0], trunk_link: [6.5, 0],
+  primary_link: [7.5, 0], secondary_link: [7, 0], tertiary_link: [7, 0], trunk_link: [7.5, 0],
 };
 // kind 0 = carriageway (gets pavements), 1 = service, 2 = pedestrian plaza, 3 = footpath
 
@@ -80,7 +80,7 @@ for (const el of raw.elements) {
       if (t.area === 'yes' && closed) { areas.push(['paved', flat(g.slice(0, -1))]); continue; }
       const [w, kind] = ROAD[t.highway];
       const lanes = parseInt(t.lanes, 10);
-      const width = kind === 0 && lanes > 2 ? Math.max(w, lanes * 3.0) : w;
+      const width = kind === 0 && lanes > 2 ? Math.max(w, lanes * 3.3) : w;
       roads.push([kind, width, nm(t.name), flat(g), t.highway]);
       continue;
     }

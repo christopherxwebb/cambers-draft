@@ -2224,20 +2224,65 @@ function policeTick(dt) {
       mx = -dx / d * 2; mz = -dz / d * 2;
       if (d > 70) { scene.remove(of.mesh); police.splice(i, 1); continue; }
     } else if (of.stun <= 0) {
-      const reach = veh.active ? 2.6 : 1.2;
-      if (d > reach) { mx = dx / d * of.speed; mz = dz / d * of.speed; }
+      const reach = veh.active ? 2.6 : 1.5;
+      if (of.swing > 0) {
+        // committed to the strike: plant feet, square up, and only connect at the bottom of the swing
+        of.swing -= dt; of.face = angLerp(of.face, Math.atan2(dx, dz), 1 - Math.exp(-dt * 14));
+        if (!of.struck && of.swing < BATON.strike) { of.struck = true; if (d < 1.9 && !player.rag && !veh.active) landBaton(of, dx / d, dz / d); else say(of.mesh, 'miss', { cop: true }); }
+      }
+      else if (d > reach) { mx = dx / d * of.speed; mz = dz / d * of.speed; }
       else if (veh.active) { if (Math.abs(veh.active.v) < 1.5 && of.atk <= 0) { of.atk = 1; say(of.mesh, 'car', { cop: true }); exitVehicle(); hurt(6, 'police'); } }
-      else if (of.atk <= 0 && player.down <= 0) { of.atk = 0.9; of.mesh.userData.arms[1].rotation.x = -2.4; hurt(7 + wanted.stars * 2, 'police'); }
+      else if (of.atk <= 0 && player.down <= 0) { of.swing = BATON.total; of.struck = false; of.atk = 1.25; }
       of.talkT = (of.talkT ?? 1 + Math.random() * 2) - dt;
-      if (of.talkT <= 0 && d < 32) { of.talkT = 4 + Math.random() * 5; say(of.mesh, veh.active ? 'car' : 'chase', { cop: true }); }
+      if (of.talkT <= 0 && d < 32 && !of.swing) { of.talkT = 4 + Math.random() * 5; say(of.mesh, veh.active ? 'car' : 'chase', { cop: true }); }
     }
-    of.vx = lerp(of.vx, mx, 1 - Math.exp(-dt * 6)); of.vz = lerp(of.vz, mz, 1 - Math.exp(-dt * 6));
+    // plant feet when in range (no sliding into the player), otherwise accelerate into the chase
+    const kv = 1 - Math.exp(-dt * (mx || mz ? 6 : 16));
+    of.vx = lerp(of.vx, mx, kv); of.vz = lerp(of.vz, mz, kv);
     [of.x, of.z] = moveSolid(world, of.x, of.z, of.vx * dt, of.vz * dt);
+    { const ex = of.x - player.x, ez = of.z - player.z, ed = Math.hypot(ex, ez); if (ed < 1.0 && ed > 1e-3 && !player.rag) { of.x = player.x + ex / ed * 1.0; of.z = player.z + ez / ed * 1.0; } }
     const sp = Math.hypot(of.vx, of.vz);
     if (sp > 0.3) of.face = angLerp(of.face, Math.atan2(of.vx, of.vz), 1 - Math.exp(-dt * 10));
     of.mesh.position.set(of.x, 0, of.z); of.mesh.rotation.y = of.face;
     animChar(of.mesh, sp, dt);
+    if (of.swing > 0) poseBaton(of);
   }
+}
+// Baton strike: 0.38 s wind-up overhead, 0.16 s chop down; the hit lands at the end of the chop.
+const BATON = { total: 0.54, strike: 0.16 };
+function poseBaton(of) {
+  const u = of.mesh.userData, arm = u.arms[1], el = u.elbows[1];
+  if (of.swing > BATON.strike) {
+    const k = 1 - (of.swing - BATON.strike) / (BATON.total - BATON.strike); // 0 → 1 through the wind-up
+    arm.rotation.x = lerp(0, -2.9, k); arm.rotation.z = lerp(0, -0.35, k); el.rotation.x = lerp(-0.3, -1.3, k);
+    u.hips.rotation.x = lerp(u.lean, -0.12, k); u.torso.rotation.y = lerp(0, 0.35, k);
+  } else {
+    const k = 1 - of.swing / BATON.strike; // 0 → 1 through the chop
+    arm.rotation.x = lerp(-2.9, 0.6, k * k); arm.rotation.z = lerp(-0.35, 0.1, k); el.rotation.x = lerp(-1.3, -0.05, k);
+    u.hips.rotation.x = lerp(-0.12, 0.35, k); u.torso.rotation.y = lerp(0.35, -0.3, k);
+    u.legs[0].rotation.x = -0.45 * k; u.knees[0].rotation.x = 0.4 * k; // lunge forward
+  }
+}
+let hitFx = null;
+function landBaton(of, nx, nz) {
+  hurt(7 + wanted.stars * 2, 'police');
+  player.kx = nx * 5.5; player.kz = nz * 5.5; player.flinch = 0.32; cam.shake = 0.3;
+  bloodSpray(player.x, 1.5, player.z, nx, nz, 6);
+  if (Math.random() < 0.35) say(of.mesh, 'strike', { cop: true });
+  // a little pixel impact star at the player's head
+  if (!hitFx) {
+    hitFx = new THREE.Group();
+    const m = new THREE.MeshBasicMaterial({ color: 0xfff6a8 }), m2 = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    for (let i = 0; i < 6; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.45), i % 2 ? m : m2); b.rotation.set(i * 0.5, i * 1.05, 0); hitFx.add(b); }
+    scene.add(hitFx);
+  }
+  hitFx.position.set(player.x, 1.75, player.z); hitFx.userData.t = 0.22; hitFx.visible = true;
+}
+function hitFxTick(dt) {
+  if (!hitFx || !hitFx.visible) return;
+  hitFx.userData.t -= dt; const k = hitFx.userData.t / 0.22;
+  hitFx.scale.setScalar(0.6 + (1 - k) * 1.2); hitFx.rotation.y += dt * 8;
+  if (k <= 0) hitFx.visible = false;
 }
 
 // ---------- people and dogs ----------
@@ -2392,7 +2437,9 @@ function bloodTick(dt) {
 
 // ---------- speech bubbles with a bit of London colour ----------
 const LINES = {
-  chase: ["Oi! Come back 'ere!", "Oi, you lil c*nt, come back here!", 'Stop! Police!', "You're nicked, sunshine!", "Don't make me run, mate!", 'Stop right there, you muppet!', "I ain't paid enough for this!", "Get back 'ere, you little scrote!", 'Oi! Bruv! STOP!', 'Control, suspect legging it down {street}!', "You're only making it worse for yourself!", 'Oi! Walk, don’t run!'],
+  chase: ["Oi, you lil c*nt, come back here!", "Oi, you lil c*nt, come back here!", "Oi, you lil c*nt, come back here!", "Oi! Come back 'ere!", "Get back 'ere, you little sh*t!", 'F*cking STOP!', 'Stop! Police!', "You're nicked, sunshine!", "Don't make me run, mate!", 'Stop right there, you muppet!', "I ain't paid enough for this!", "Get back 'ere, you little scrote!", 'Oi! Bruv! STOP!', 'Control, suspect legging it down {street}!', "You're only making it worse for yourself!", 'Oi! Walk, don’t run!'],
+  strike: ['Have some of that!', 'Stay DOWN!', "That's for my helmet!", 'Told you to stop, you c*nt!'],
+  miss: ['Slippery little sod!', 'Come ‘ere!'],
   hit: ["Oi! That's assaulting an officer, that is!", 'Argh, my helmet!', "Right. You've done it now.", 'Officer down! Well, sort of!'],
   car: ['Out the car! NOW!', 'Pull over!', 'Oi! Stop the vehicle!', "That ain't your motor!"],
   lost: ["Where'd they go?", "Lost 'em, sarge.", "Bloody hell, they're quick.", 'Gone. Proper gone.'],
@@ -2441,7 +2488,7 @@ function makeMoped(col) {
   g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   return g;
 }
-const VSPEC = { car: { half: [0.92, 2.17], max: 22, accel: 9, steer: 1.9, rev: 6, seatY: 0 }, moped: { half: [0.35, 0.85], max: 15, accel: 8, steer: 2.6, rev: 3, seatY: 0.78 } };
+const VSPEC = { car: { half: [0.92, 2.17], max: 31, accel: 14, steer: 2.0, rev: 8, seatY: 0 }, moped: { half: [0.35, 0.85], max: 21, accel: 12, steer: 2.7, rev: 4, seatY: 0.78 } };
 function addDrivable(mesh, kind, x, z, h) {
   const d = { mesh, kind, x, z, h, v: 0, segs: [] }; mesh.position.set(x, 0, z); mesh.rotation.y = h;
   if (!mesh.parent) scene.add(mesh);
@@ -2517,10 +2564,10 @@ function vehicleBlocked(d, x, z, h) {
 }
 function driveTick(dt, ix, iy, boost) {
   const d = veh.active, S = VSPEC[d.kind];
-  const max = S.max * (boost ? 1.2 : 1);
+  const max = S.max * (boost ? 1.25 : 1);
   if (iy > 0.1) d.v += (d.v < 0 ? S.accel * 2 : S.accel) * iy * dt;
   else if (iy < -0.1) d.v += (d.v > 0 ? -S.accel * 2.2 : -S.accel * 0.6) * -iy * dt;
-  d.v -= d.v * 0.35 * dt + Math.sign(d.v) * Math.min(Math.abs(d.v), 1.2 * dt);
+  d.v -= d.v * 0.22 * dt + Math.sign(d.v) * Math.min(Math.abs(d.v), 1.0 * dt);
   d.v = clamp(d.v, -S.rev, max);
   const steer = ix * S.steer * clamp(d.v / 5, -1, 1);
   const nh = d.h - steer * dt;
@@ -2602,7 +2649,15 @@ function frame(now) {
   resolveContacts(dt);
   const pm = player.mesh;
   if (!player.rag && !veh.active) { pm.position.set(player.x, 0, player.z); pm.rotation.set(0, player.face, 0); animChar(pm, player.speed, dt, player.turn || 0); }
-  bloodTick(dt); bubbleTick(dt);
+  bloodTick(dt); bubbleTick(dt); hitFxTick(dt);
+  if (player.kx || player.kz) {
+    [player.x, player.z] = moveSolid(world, player.x, player.z, player.kx * dt, player.kz * dt);
+    const dk = Math.exp(-dt * 7); player.kx *= dk; player.kz *= dk; if (Math.hypot(player.kx, player.kz) < 0.05) player.kx = player.kz = 0;
+  }
+  if (player.flinch > 0 && !player.rag && !veh.active) {
+    player.flinch -= dt; const f = Math.max(0, player.flinch) / 0.32, u = pm.userData;
+    u.hips.rotation.x -= 0.45 * f; u.head.rotation.x -= 0.5 * f; u.arms.forEach((a) => (a.rotation.x -= 0.9 * f));
+  }
   if (started) policeTick(dt);
   stepRagdolls(dt);
   if (started) combatTick(dt);
@@ -2665,7 +2720,9 @@ function frame(now) {
   const k = 1 - Math.exp(-dt * 12);
   cam.x = lerp(cam.x, tx, k); cam.y = lerp(cam.y, ty, k); cam.z = lerp(cam.z, tz, k);
   const cx = cam.x, cy = Math.max(0.6, cam.y), cz = cam.z;
-  camera.position.set(cx, cy, cz); sky.position.copy(camera.position);
+  camera.position.set(cx, cy, cz);
+  if (cam.shake > 0) { cam.shake -= dt; const a = cam.shake * 0.5; camera.position.x += (Math.random() - 0.5) * a; camera.position.y += (Math.random() - 0.5) * a; camera.position.z += (Math.random() - 0.5) * a; }
+  sky.position.copy(camera.position);
   camera.lookAt(tmpV.set(player.x, 1.3, player.z));
   sun.position.set(player.x + SUN_DIR.x * 150, SUN_DIR.y * 150, player.z + SUN_DIR.z * 150);
   sun.target.position.set(player.x, 0, player.z); sun.target.updateMatrixWorld();
@@ -2718,11 +2775,11 @@ async function start(saved) {
   // buses carry real Camberwell route numbers; cars share the main roads
   world.routes.slice(0, 8).forEach((rt) => {
     const nums = BUS_ROUTES[rt.name] || ['12'], num = nums[Math.floor(rnd() * nums.length)];
-    addMover(makeBus(num), rt.P, 8 + rnd() * 2, 1.9, 'bus', { half: [1.27, 5.12], num });
-    for (let k = 0; k < 2; k++) addMover(makeCar(pick(CAR_COLS)), rt.P, 9 + rnd() * 3, 1.8, 'car', { half: [0.92, 2.17] });
+    addMover(makeBus(num), rt.P, 9 + rnd() * 2, 2.1, 'bus', { half: [1.27, 5.12], num });
+    for (let k = 0; k < 2; k++) addMover(makeCar(pick(CAR_COLS)), rt.P, 11 + rnd() * 3, 2.0, 'car', { half: [0.92, 2.17] });
   });
   world.roads.filter((r) => r.kind === 0 && ['secondary', 'tertiary'].includes(r.hw) && pathLen(r.P).pop() > 120).slice(0, 10)
-    .forEach((r) => addMover(makeCar(pick(CAR_COLS)), r.P, 7 + rnd() * 3, Math.min(1.8, r.w / 4), 'car', { half: [0.92, 2.17] }));
+    .forEach((r) => addMover(makeCar(pick(CAR_COLS)), r.P, 9 + rnd() * 3, Math.min(2.0, r.w / 4), 'car', { half: [0.92, 2.17] }));
   spawnPeople(world);
   spawnMopeds(world);
   $('bloodBtn').textContent = 'Blood: ' + (blood.on ? 'On' : 'Off');
