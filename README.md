@@ -61,6 +61,14 @@ names all come from OpenStreetMap.
 Everyone knocked down becomes a six-part ragdoll (cannon.js) that stays where it falls.
 The `ortho-prototype` branch has a fixed three-quarter pixel-art camera version.
 
+## Mocap body (branch `quaternius-chars`)
+
+Menu → Player cycles Classic, Realistic and **Mocap**. The mocap body is the mannequin and
+motion-captured clips from Quaternius' *Universal Animation Library* (CC0 1.0, quaternius.com),
+cut down to 16 clips with the finger keys removed and packed as `public/mannequin.gltf`. It is
+dressed in the player's colours by bone, cel-shaded, and loaded only when chosen.
+`public/vendor/GLTFLoader.js` is three.js r147's loader (MIT).
+
 ## Layout
 
 | Path | What it is |

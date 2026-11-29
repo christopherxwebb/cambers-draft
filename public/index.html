@@ -2179,6 +2179,7 @@ function attack() {
   const fx = Math.sin(player.face), fz = Math.cos(player.face);
   if (W.melee) {
     combat.swing = 0.28;
+    if (player.mesh.userData.mocap) mocapOneShot(player.mesh, W.id === 'fists' ? ((combat.jab = !combat.jab) ? 'Punch_Jab' : 'Punch_Cross') : 'Sword_Attack');
     for (const al of [...combat.aliens]) {
       const dx = al.x - player.x, dz = al.z - player.z, d = Math.hypot(dx, dz);
       if (al.y > 1 || d > W.range) continue;
@@ -2316,7 +2317,7 @@ function combatTick(dt) {
   }
   // weapon pose: sword swings down through the arc; guns are held out level
   const pu = player.mesh.userData, arm = pu.arms[1];
-  if (player.rag) {} else if (combat.swing > 0 && WEAPONS[combat.weapon].melee) { if (WEAPONS[combat.weapon].id === 'fists') { arm.rotation.x = -1.55 * Math.sin(Math.PI * combat.swing / 0.28); pu.elbows[1].rotation.x = -0.1; } else { arm.rotation.x = lerp(1.0, -2.6, combat.swing / 0.28); pu.elbows[1].rotation.x = -0.2; } }
+  if (player.rag || pu.mocap) {} else if (combat.swing > 0 && WEAPONS[combat.weapon].melee) { if (WEAPONS[combat.weapon].id === 'fists') { arm.rotation.x = -1.55 * Math.sin(Math.PI * combat.swing / 0.28); pu.elbows[1].rotation.x = -0.1; } else { arm.rotation.x = lerp(1.0, -2.6, combat.swing / 0.28); pu.elbows[1].rotation.x = -0.2; } }
   else if (!WEAPONS[combat.weapon].melee && (combat.held || combat.swing > 0 || nearestTarget(25, 1.2))) { arm.rotation.x = -1.5; pu.elbows[1].rotation.x = 0; }
   stepShots(dt);
 }
@@ -3133,7 +3134,8 @@ function exitVehicle() {
   [player.x, player.z] = freeSpot(d.x - fz * side, d.z + fx * side);
   player.mesh.visible = true; player.face = d.h;
   drivables.push(d); solidify(d);
-  const u = player.mesh.userData; u.legs.forEach((l) => (l.rotation.x = 0)); u.knees.forEach((k) => (k.rotation.x = 0));
+  const u = player.mesh.userData; if (!u.mocap) { u.legs.forEach((l) => (l.rotation.x = 0)); u.knees.forEach((k) => (k.rotation.x = 0)); }
+  setWeapon(combat.weapon);
 }
 function hideParked(sp) {
   sp.gone = true;
@@ -3195,9 +3197,11 @@ function driveTick(dt, ix, iy, boost) {
   const pm = player.mesh, u = pm.userData;
   if (d.kind === 'car') pm.visible = false;
   else {
-    pm.visible = true; pm.position.set(d.x - Math.sin(d.h) * 0.2, d.mesh.position.y + S.seatY + 0.11 - (u.hipY || 0.66), d.z - Math.cos(d.h) * 0.2); pm.rotation.order = 'YXZ'; pm.rotation.set(d.mesh.rotation.x, d.h, d.mesh.rotation.z);
+    pm.visible = true; pm.position.set(d.x - Math.sin(d.h) * (u.mocap ? 0.35 : 0.2), d.mesh.position.y + S.seatY + (u.mocap ? 0.06 - u.driveHipY : 0.11 - (u.hipY || 0.66)), d.z - Math.cos(d.h) * 0.2); pm.rotation.order = 'YXZ'; pm.rotation.set(d.mesh.rotation.x, d.h, d.mesh.rotation.z);
+    if (player.weapons) player.weapons.forEach((w) => (w.visible = false));
+    if (u.mocap) mocapTick(pm, 0, dt, { override: 'Driving_Loop' }); else {
     u.legs.forEach((l) => (l.rotation.x = -1.35)); u.knees.forEach((k) => (k.rotation.x = 1.45)); u.arms.forEach((a) => (a.rotation.x = -1.1)); u.elbows.forEach((e) => (e.rotation.x = -0.3));
-    u.hips.rotation.set(0.25, 0, 0); u.hips.position.y = u.hipY || 0.66;
+    u.hips.rotation.set(0.25, 0, 0); u.hips.position.y = u.hipY || 0.66; }
     if (u.coat) { u.coat[0].rotation.x = u.coat[1].rotation.x = -1.1; u.coat[2].rotation.x = 0.5; }
   }
 }
@@ -3501,13 +3505,13 @@ function frame(now) {
   }
   resolveContacts(dt);
   const pm = player.mesh;
-  if (!player.rag && !veh.active) { pm.position.set(player.x, G(player.x, player.z), player.z); pm.rotation.set(0, player.face, 0); animChar(pm, player.speed, dt, player.turn || 0); }
+  if (!player.rag && !veh.active) { pm.position.set(player.x, G(player.x, player.z), player.z); pm.rotation.set(0, player.face, 0); if (pm.userData.mocap) mocapTick(pm, player.speed, dt, { aim: !WEAPONS[combat.weapon].melee && (combat.held || combat.swing > 0 || !!nearestTarget(25, 1.2)), phone: player.idleT > 3 }); else animChar(pm, player.speed, dt, player.turn || 0); }
   bloodTick(dt); bubbleTick(dt); hitFxTick(dt); weatherTick(dt); cashTick(dt); shopTick(dt); courierTick(dt); drivableTick(dt); rocketTick(dt); particleTick(dt); todTick(dt); if (started) gangTick(dt);
   if (world.beaconGlobes) world.beaconGlobes.visible = Math.floor(now / 500) % 2 === 0;
   // idle: after a few seconds standing still, get the phone out
   player.idleT = player.speed < 0.15 && !veh.active && !player.rag && !combat.held ? (player.idleT || 0) + dt : 0;
   if (player.phone) {
-    const idle = player.idleT > 3; player.phone.visible = idle;
+    const idle = player.idleT > 3 && !pm.userData.mocap; player.phone.visible = idle;
     if (idle) { const u = pm.userData; u.arms[0].rotation.x = -1.05; u.arms[0].rotation.z = -0.2; u.elbows[0].rotation.x = -1.45; u.head.rotation.x = 0.4; u.head.rotation.y = 0; }
   }
   if (player.kx || player.kz) {
@@ -3516,7 +3520,8 @@ function frame(now) {
   }
   if (player.flinch > 0 && !player.rag && !veh.active) {
     player.flinch -= dt; const f = Math.max(0, player.flinch) / 0.32, u = pm.userData;
-    u.hips.rotation.x -= 0.45 * f; u.head.rotation.x -= 0.5 * f; u.arms.forEach((a) => (a.rotation.x -= 0.9 * f));
+    if (u.mocap) { if (player.flinch > 0.2) mocapOneShot(pm, 'Hit_Chest'); player.flinch = 0; }
+    else { u.hips.rotation.x -= 0.45 * f; u.head.rotation.x -= 0.5 * f; u.arms.forEach((a) => (a.rotation.x -= 0.9 * f)); }
   }
   if (started) { policeTick(dt); copShotsTick(dt); }
   stepRagdolls(dt);
@@ -3737,18 +3742,28 @@ function holdUmbrella(ch) {
   umb.position.copy(_hv); umb.rotation.set(0, 0, 0);
 }
 
+const PMODELS = ['classic', 'real', 'mocap'], PMODEL_NAMES = { classic: 'Classic', real: 'Realistic', mocap: 'Mocap' };
 function buildPlayerMesh() {
-  const real = store.get('pmodel') === 'real';
+  const mode = PMODELS.includes(store.get('pmodel')) ? store.get('pmodel') : 'mocap'; // this branch tries the mocap body first
+  if (mode === 'mocap' && !MOCAP.gltf) {
+    // the mocap body is downloaded only when someone picks it
+    toast('<b>Loading the mocap body…</b>', 1800);
+    loadMocap().then(() => { if (store.get('pmodel') === 'mocap' && !player.rag && !veh.active) buildPlayerMesh(); })
+      .catch(() => { toast('<b>Couldn’t load the mocap body</b>Back to Classic.', 2200); store.set('pmodel', 'classic'); if ($('modelBtn')) $('modelBtn').textContent = 'Classic'; });
+    if (player.mesh) return;
+  }
+  const real = mode === 'real', mocap = mode === 'mocap' && !!MOCAP.gltf, classic = !real && !mocap;
   const was = player.mesh;
   const p = { top: 0x4a1424, legs: 0x2a3550, skin: 0xe3b48f, hair: 0x2a1a10, shoe: 0xf3e4b9, trim: 0xf3e4b9 };
-  const m = real ? makeCharReal({ coat: 0xe2c23a, legs: 0x2a2228, skin: 0xe8c4a4, hair: 0xf0e6c0, shoe: 0x1a1a1a, tie: 0xc8382a }) : makeChar(p);
-  if (!real) { const trim = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.1, 0.36), lam(0xf3e4b9)); trim.position.y = 0.72; m.userData.hips.add(trim); }
-  if (!real) applyFace(m, 1);
+  const m = real ? makeCharReal({ coat: 0xe2c23a, legs: 0x2a2228, skin: 0xe8c4a4, hair: 0xf0e6c0, shoe: 0x1a1a1a, tie: 0xc8382a }) : mocap ? makeCharMocap(p) : makeChar(p);
+  if (classic) { const trim = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.1, 0.36), lam(0xf3e4b9)); trim.position.y = 0.72; m.userData.hips.add(trim); }
+  if (classic) applyFace(m, 1);
+  if (mocap) for (const h of m.userData.hands) h.position.set(0, 0.07, 0);
   const phone = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.17, 0.02), lam(0x16121c)); phone.position.set(0, -0.08, 0.08); phone.visible = false; m.userData.hands[0].add(phone); player.phone = phone;
   if (was) { m.position.copy(was.position); m.rotation.copy(was.rotation); scene.remove(was); }
   player.mesh = m; scene.add(m);
   player.weapons = makeWeaponModels(m.userData.hands[1]); setWeapon(hasWeapon(WEAPONS[combat.weapon].id) ? combat.weapon : 0);
-  if ($('modelBtn')) $('modelBtn').textContent = real ? 'Realistic' : 'Classic';
+  if ($('modelBtn')) $('modelBtn').textContent = PMODEL_NAMES[mode];
 }
 
 // ---------- road markings that follow British conventions ----------
@@ -4636,6 +4651,112 @@ function explode(x, y, z, R, byPlayer = true, secondary = false) {
   for (let k = 0; k < 3; k++) addStaticWalls(x, z);
 }
 
+// ---------- mocap character (trial): Quaternius' Universal Animation Library mannequin (CC0) ----------
+// A smooth skinned body driven by motion-captured clips, cel-shaded and dressed in the player's colours.
+const MOCAP = { gltf: null, loading: null, aim: null };
+function loadMocap() {
+  if (MOCAP.loading) return MOCAP.loading;
+  MOCAP.loading = new Promise((res, rej) => {
+    const go = () => new THREE.GLTFLoader().load('mannequin.gltf', (g) => { MOCAP.gltf = g; res(g); }, undefined, rej);
+    if (THREE.GLTFLoader) go();
+    else { const s = document.createElement('script'); s.src = 'vendor/GLTFLoader.js'; s.onload = go; s.onerror = rej; document.head.appendChild(s); }
+  });
+  MOCAP.loading.catch(() => { MOCAP.loading = null; });
+  return MOCAP.loading;
+}
+// colour each vertex by the bone that moves it most: clothes, skin, hair and shoes from the rig itself
+function dressMocap(mesh, p) {
+  const geo = mesh.geometry, pos = geo.attributes.position, J = geo.attributes.skinIndex, Wt = geo.attributes.skinWeight, bones = mesh.skeleton.bones;
+  const col = new Float32Array(pos.count * 3), c = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    let best = 0, bw = -1;
+    const ws = [Wt.getX(i), Wt.getY(i), Wt.getZ(i), Wt.getW(i)], js = [J.getX(i), J.getY(i), J.getZ(i), J.getW(i)];
+    for (let k = 0; k < 4; k++) if (ws[k] > bw) { bw = ws[k]; best = js[k]; }
+    const n = bones[best].name, x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    let hex = p.top, k = 1;
+    if (/head|neck/.test(n)) { hex = (y > 1.68 || (y > 1.56 && z < -0.03)) ? p.hair : p.skin; if (/neck/.test(n) && y < 1.5) hex = p.trim; }
+    else if (/hand|f_|thumb/.test(n)) hex = p.skin;
+    else if (/foot|toe/.test(n)) hex = p.shoe;
+    else if (/thigh|shin/.test(n)) { hex = p.legs; k = /shin/.test(n) ? 0.92 : 1; }
+    else if (/hips/.test(n)) hex = y < 0.98 ? p.legs : p.top;
+    else if (/forearm/.test(n)) { hex = p.top; k = 0.94; }
+    if (hex === p.top && y > 0.95 && y < 1.02) { hex = p.trim; } // a cream hem at the waist
+    c.setHex(hex).multiplyScalar(k);
+    col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  mesh.material = toonMat(THREE.FrontSide);
+  mesh.castShadow = true; mesh.frustumCulled = false;
+}
+function makeCharMocap(p) {
+  const g = MOCAP.gltf, root = new THREE.Group();
+  const model = g.scene; if (model.parent) model.parent.remove(model);
+  root.add(model);
+  model.traverse((o) => { if (o.isSkinnedMesh) dressMocap(o, p); });
+  const B = (n) => model.getObjectByName(n);
+  const hips = B('DEF-hips'), torso = hips, head = B('DEF-head');
+  const legs = [B('DEF-thighR'), B('DEF-thighL')], knees = [B('DEF-shinR'), B('DEF-shinL')];
+  const arms = [B('DEF-upper_armL'), B('DEF-upper_armR')], elbows = [B('DEF-forearmL'), B('DEF-forearmR')];
+  // hands[0] (phone) and hands[1] (weapons) are holders re-aimed every frame along the forearm
+  const hands = [new THREE.Group(), new THREE.Group()];
+  B('DEF-handL').add(hands[0]); B('DEF-handR').add(hands[1]);
+  const mixer = new THREE.AnimationMixer(model), actions = {};
+  for (const clip of g.animations) actions[clip.name] = mixer.clipAction(clip);
+  for (const n of ['Punch_Jab', 'Punch_Cross', 'Sword_Attack', 'Hit_Chest', 'Pistol_Shoot', 'Interact']) { actions[n].setLoop(THREE.LoopOnce, 1); actions[n].clampWhenFinished = false; }
+  // the aiming arm, sampled once from the pistol clip and laid over whatever the legs are doing
+  if (!MOCAP.aim) {
+    const a = actions.Pistol_Aim_Neutral; a.play(); mixer.update(0.001);
+    MOCAP.aim = ['DEF-shoulderR', 'DEF-upper_armR', 'DEF-forearmR', 'DEF-handR', 'DEF-spine003'].map((n) => [n, B(n).quaternion.clone()]);
+    a.stop();
+  }
+  // how high the hips sit in the riding clip, so the seat lines up
+  let driveHipY = 0.6;
+  { const a = actions.Driving_Loop; a.play(); mixer.update(0.001); model.updateMatrixWorld(true); const v = new THREE.Vector3(); hips.getWorldPosition(v); driveHipY = v.y - root.position.y; a.stop(); }
+  actions.Idle_Loop.play();
+  root.userData = { driveHipY, hips, torso, head, legs, knees, arms, elbows, hands, mixer, actions, base: 'Idle_Loop', mocap: true, hipY: 0.92, t: 0,
+    aimBones: MOCAP.aim.map(([n, q]) => [B(n), q]), aimW: 0,
+    rag: { torso: [0.17, 0.3, 0.12], torsoOff: [0, 0.24, 0], head: [0.1, 0.12, 0.11], leg: [0.075, 0.42, 0.08], legOff: 0.42, arm: [0.055, 0.3, 0.055], armOff: 0.3 } };
+  return root;
+}
+const LOCO = [['Idle_Loop', 0, 0], ['Walk_Loop', 0.25, 1.45], ['Jog_Fwd_Loop', 3.4, 3.6], ['Sprint_Loop', 8, 7.2]];
+function mocapFade(u, name, t = 0.22) {
+  if (u.base === name) return;
+  const from = u.actions[u.base], to = u.actions[name];
+  to.reset(); to.setEffectiveWeight(1); to.play(); if (from) from.crossFadeTo(to, t, false);
+  u.base = name;
+}
+function mocapOneShot(ch, name) {
+  const u = ch.userData; if (!u.mocap) return;
+  const a = u.actions[name]; if (!a) return;
+  if (u.shot && u.shot !== a) u.shot.fadeOut(0.08);
+  a.reset(); a.setEffectiveTimeScale(name === 'Sword_Attack' ? 1.6 : name.startsWith('Punch') ? 1.5 : 1); a.setEffectiveWeight(1); a.fadeIn(0.06); a.play(); u.shot = a;
+}
+const _hq = new THREE.Quaternion(), _fq = new THREE.Quaternion(), _fa = new THREE.Vector3(), _fb = new THREE.Vector3(), _Zv = new THREE.Vector3(0, 0, 1);
+function mocapTick(ch, speed, dt, o = {}) {
+  const u = ch.userData;
+  let want = 'Idle_Loop';
+  if (o.override) want = o.override;
+  else { for (const [n, min] of LOCO) if (speed >= min) want = n; if (want === 'Idle_Loop' && o.phone) want = 'Idle_Talking_Loop'; }
+  mocapFade(u, want);
+  const L = LOCO.find((l) => l[0] === want);
+  u.actions[want].setEffectiveTimeScale(L && L[2] ? clamp(speed / L[2], 0.6, 1.6) : 1);
+  if (u.shot && (!u.shot.isRunning() || u.shot.time > u.shot.getClip().duration - 0.12)) { u.shot.fadeOut(0.15); u.shot = null; }
+  // a punch or swing takes over the whole body while it plays, then hands back to the legs
+  u.baseW = lerp(u.baseW ?? 1, u.shot ? 0.04 : 1, 1 - Math.exp(-dt * (u.shot ? 30 : 10)));
+  if (!u.actions[u.base].getEffectiveWeight || u.baseW < 0.999 || u.shot) u.actions[u.base].setEffectiveWeight(u.baseW);
+  u.mixer.update(dt);
+  // aim: blend the right arm (and chest) towards the pistol pose
+  u.aimW = lerp(u.aimW, o.aim && !u.shot ? 1 : 0, 1 - Math.exp(-dt * 14));
+  if (u.aimW > 0.01) for (const [b, q] of u.aimBones) b.quaternion.slerp(q, u.aimW);
+  // whatever is in the hand points along the forearm
+  ch.updateMatrixWorld(true);
+  for (let i = 0; i < 2; i++) {
+    const hb = u.hands[i].parent; u.elbows[i].getWorldPosition(_fa); hb.getWorldPosition(_fb);
+    _fb.sub(_fa).normalize(); _fq.setFromUnitVectors(_Zv, _fb);
+    hb.getWorldQuaternion(_hq); u.hands[i].quaternion.copy(_hq.invert().multiply(_fq));
+  }
+}
+
 async function start(saved) {
   saved = saved || {};
   const status = $('status');
@@ -4686,7 +4807,7 @@ async function start(saved) {
   buildPlayerMesh(); updateWallet();
   $('modelBtn').addEventListener('click', () => {
     if (player.rag || veh.active) { toast('<b>Not now</b>Try again on foot.', 1800); return; }
-    store.set('pmodel', store.get('pmodel') === 'real' ? 'classic' : 'real'); buildPlayerMesh();
+    const cur = PMODELS.indexOf(store.get('pmodel')); store.set('pmodel', PMODELS[(Math.max(0, cur) + 1) % PMODELS.length]); $('modelBtn').textContent = PMODEL_NAMES[store.get('pmodel')]; buildPlayerMesh();
   });
   $('shopBtn').addEventListener('click', () => openShop());
   $('todBtn').textContent = TOD_NAMES[TOD.mode]; $('todBtn').addEventListener('click', () => setTOD((TOD.mode + 1) % 3));
@@ -4714,6 +4835,6 @@ $('start').addEventListener('click', () => {
 window.claude?.hot?.snapshot?.(() => ({ pos: [player.x, player.z, player.face, cam.yaw] }));
 requestAnimationFrame(frame);
 window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
-window.__cambers = { explode, rockets, fireRocket, propList, damageProp, breakProp, TOD, GANGS, gangMembers, hitGang, rep, couriers, hitCourier, knockCourier, wallet, owned, cashDrops, SHOP, openShop, closeShop, spawnCash, buildPlayerMesh, setWeapon, WEAPONS, throwOff, player, cam, get world() { return world; }, G, hitCivilian, copShots, veh, drivables, enterVehicle, exitVehicle, blood, bubbles, combat, wanted, police, ragdolls, spawnAlien, get ufo() { return ufo; }, dogs, physObjs, movers, toXZ, teleport, renderer, scene };
+window.__cambers = { MOCAP, mocapOneShot, explode, rockets, fireRocket, propList, damageProp, breakProp, TOD, GANGS, gangMembers, hitGang, rep, couriers, hitCourier, knockCourier, wallet, owned, cashDrops, SHOP, openShop, closeShop, spawnCash, buildPlayerMesh, setWeapon, WEAPONS, throwOff, player, cam, get world() { return world; }, G, hitCivilian, copShots, veh, drivables, enterVehicle, exitVehicle, blood, bubbles, combat, wanted, police, ragdolls, spawnAlien, get ufo() { return ufo; }, dogs, physObjs, movers, toXZ, teleport, renderer, scene };
 })();
 </script>
