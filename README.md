@@ -7,22 +7,21 @@ names all come from OpenStreetMap.
 - **Move:** drag on the left half of the screen (phone) or WASD/arrow keys.
   Push the stick all the way, or hold Shift, to run.
 - **Look:** drag on the right half (or drag with the mouse). Pinch or scroll to zoom.
-- **Fight:** hold FIRE (or Space, or click) to attack; tap the weapon chip
-  (or F / 1-3) to switch between sword, blaster and shotgun. Attacks lock on
-  to the nearest alien in front of you.
-- **Goal:** saucers beam aliens down in waves. Survive as many waves as you can.
-  Health regenerates when you're out of the fight. Buses and cars still hurt.
-- **Look:** switch between Pixel (default), Chunky and Smooth rendering.
+- **Fight:** hold FIRE (or Space, or click); tap the weapon chip (or F / 1-3) to switch
+  between sword, blaster and shotgun.
+- **Drive:** GET IN (or V) next to a moped, a parked car (sets off the alarm) or a slow
+  car in traffic (carjacking). Stick or WASD to drive, Shift to boost, GET OUT to leave.
+  Adults and police go flying; children and dogs always jump clear.
+- **Wanted level:** hurting adults raises up to five stars and the Met gives chase,
+  shouting as they come. Stars only fade after 8 s with no officer within 35 m.
+  Stop your car near them and they'll drag you out. Get caught and you're Nicked.
+- **Blood:** off by default; the Blood chip turns on pixel splats and pools that stay.
+- **Look:** PC-98 (default), Pixel or Smooth rendering.
 - **Places:** jump to landmarks such as Camberwell Green, Brunswick Park or
   Denmark Hill station.
 
-Pedestrians and dogs stay around you and run from the aliens. You *can* hit adult
-pedestrians, but every hit raises your wanted level (up to five stars) and the
-Met sends officers after you; stars fade if you behave. Children and dogs can't
-be hurt. Everyone knocked down becomes a six-part ragdoll (cannon.js).
-
-The default look is a PC-98-style post-process: a fixed 48-colour palette,
-2x2 checker dithering between palette pairs, violet shadows and navy outlines.
+Everyone knocked down becomes a six-part ragdoll (cannon.js) that stays where it falls.
+The `ortho-prototype` branch has a fixed three-quarter pixel-art camera version.
 
 ## Layout
 
