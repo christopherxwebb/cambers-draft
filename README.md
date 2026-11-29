@@ -14,11 +14,17 @@ names all come from OpenStreetMap.
 - **Move:** drag on the left half of the screen (phone) or WASD/arrow keys.
   Push the stick all the way, or hold Shift, to run.
 - **Look:** drag on the right half (or drag with the mouse). Pinch or scroll to zoom.
-- **Fight:** hold FIRE (or Space, or click); tap the weapon chip (or F / 1-3) to switch
-  between sword, blaster and shotgun.
+- **Fight:** hold FIRE (or Space, or click); tap the weapon chip (or F / 1-6) to cycle
+  the weapons you own. You start with your fists.
+- **Cash:** knocked-out adults and officers drop banknotes; walk over them to pocket
+  them. Your cash (top right) is saved between sessions.
+- **SE5 DIY Supplies** (fictional, in place of the DIY superstore on Camberwell Church
+  Street, also in fast travel): tap BACK ROOM by the door to buy a cricket bat,
+  machete, pistol, shotgun or SMG. The shopkeeper won't deal while you're wanted.
 - **Drive:** GET IN (or V) next to a moped, a parked car (sets off the alarm) or a slow
   car in traffic (carjacking). Stick or WASD to drive, Shift to boost, GET OUT to leave.
-  Adults and police go flying; children and dogs always jump clear.
+  Adults and police go flying; children and dogs always jump clear. Crash a moped
+  hard and you come off it.
 - **Wanted level:** hurting adults raises up to five stars and the Met gives chase,
   shouting as they come. Stars only fade after 8 s with no officer within 35 m.
   Stop your car near them and they'll drag you out. Baton hits knock you flying as a
@@ -30,7 +36,8 @@ names all come from OpenStreetMap.
   Children and dogs are never harmed.
 - **Menu (❚❚, Esc or P):** pauses the game. Holds fast travel (Camberwell Green,
   Brunswick Park, Denmark Hill station…, locked while you're wanted) and settings:
-  Look (PC-98, Pixel, Smooth) and Blood (Off, On, Gore).
+  Look (PC-98, Pixel, Smooth), Blood (Off, On, Gore), Weather and Player (Classic, or a
+  trial taller, more realistic body).
 - Police batons and stray bullets can hit adult bystanders (no heat for you).
 
 Everyone knocked down becomes a six-part ragdoll (cannon.js) that stays where it falls.

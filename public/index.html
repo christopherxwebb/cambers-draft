@@ -59,6 +59,13 @@ button.chip:focus-visible, .sheet button:focus-visible, #start:focus-visible { o
 @keyframes starflash { 50% { color: #fff; background: #d8382a; } }
 #fireBtn { position: fixed; z-index: 7; right: max(18px, env(safe-area-inset-right, 0px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 40px); width: 92px; height: 92px; border-radius: 50%; border: 3px solid var(--cream); background: rgba(211,39,27,.85); color: #fff; font: 700 18px var(--display); touch-action: none; box-shadow: 0 6px 18px rgba(0,0,0,.35); }
 #fireBtn:active { transform: scale(.94); }
+#shopBtn { position: fixed; z-index: 7; right: max(28px, env(safe-area-inset-right, 0px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 200px); padding: 10px 14px; border-radius: 12px; border: 3px solid var(--cream); background: rgba(74,20,36,.94); color: #fff; font: 700 15px var(--display); }
+#shopList { grid-template-columns: 1fr; }
+#shopList li { display: flex; gap: 10px; align-items: center; justify-content: space-between; background: rgba(243,228,185,.08); border-radius: 10px; padding: 8px 10px; }
+#shopList li small { display: block; opacity: .75; font-size: 12px; margin-top: 2px; }
+#shopList li button { width: auto; min-width: 84px; text-align: center; }
+#shopList li button:disabled { opacity: .45; cursor: default; }
+#shop .close { margin-top: 12px; }
 #carBtn { position: fixed; z-index: 7; right: max(28px, env(safe-area-inset-right, 0px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 146px); padding: 10px 14px; border-radius: 12px; border: 3px solid var(--cream); background: rgba(31,74,58,.92); color: #fff; font: 700 15px var(--display); touch-action: none; }
 .bubble { position: fixed; left: 0; top: 0; z-index: 6; pointer-events: none; max-width: 190px; background: #fff; color: #16161a; border: 2px solid #16161a; border-radius: 8px; padding: 4px 8px; font: 700 13px var(--display); line-height: 1.2; text-align: center; box-shadow: 2px 2px 0 #16161a; }
 .bubble::after { content: ""; position: absolute; left: 50%; bottom: -8px; margin-left: -6px; border: 6px solid transparent; border-top: 8px solid #16161a; border-bottom: 0; }
@@ -111,7 +118,8 @@ button.chip:focus-visible, .sheet button:focus-visible, #start:focus-visible { o
   <canvas id="mini" width="236" height="236" aria-label="Minimap"></canvas>
   <div class="chip stars" id="stars" hidden>☆☆☆☆☆</div>
   <div class="chip" id="killChip">Best run <span id="kills">0:00</span></div>
-  <button class="chip" id="weaponBtn" type="button"><span id="weaponName">Blaster</span> ⇄</button>
+  <div class="chip" id="cashChip" aria-label="Cash"><span id="cash">£0</span></div>
+  <button class="chip" id="weaponBtn" type="button"><span id="weaponName">Fists</span> ⇄</button>
   <button class="chip" id="pauseBtn" type="button" aria-label="Pause and settings">❚❚ Menu</button>
 </div>
 <div id="vitals" class="hud" hidden>
@@ -120,6 +128,7 @@ button.chip:focus-visible, .sheet button:focus-visible, #start:focus-visible { o
 </div>
 <button id="fireBtn" type="button" aria-label="Attack">FIRE</button>
 <button id="carBtn" type="button" hidden>GET IN</button>
+<button id="shopBtn" type="button" hidden>BACK ROOM</button>
 <div id="hurt" class="hud"></div>
 <div id="dead" hidden>
   <div class="card"><h2 id="deadTitle">Overrun</h2><p id="deadText"></p><button id="retry" type="button">Back on the streets</button></div>
@@ -139,6 +148,7 @@ button.chip:focus-visible, .sheet button:focus-visible, #start:focus-visible { o
     <div class="row"><span>Look</span><button type="button" id="lookBtn">PC-98</button></div>
     <div class="row"><span>Blood</span><button type="button" id="bloodBtn">Off</button></div>
     <div class="row"><span>Weather</span><button type="button" id="weatherBtn">Clear</button></div>
+    <div class="row"><span>Player (trial)</span><button type="button" id="modelBtn">Classic</button></div>
     <p class="note">Children and dogs can never be harmed, whatever the setting.</p>
   </div>
 </div>
@@ -149,6 +159,13 @@ button.chip:focus-visible, .sheet button:focus-visible, #start:focus-visible { o
   <button class="close" id="closePlaces" type="button">Back to walking</button>
 </div>
 
+<div class="sheet" id="shop" hidden role="dialog" aria-label="SE5 DIY Supplies, back room">
+  <h2>SE5 DIY Supplies</h2>
+  <p>“Back room’s through here. Cash only, no questions.” You’ve got <b id="shopCash">£0</b>.</p>
+  <ul id="shopList"></ul>
+  <button class="close" id="closeShop" type="button">Back out the front</button>
+</div>
+
 <div id="intro">
   <div class="card">
     <div class="eyebrow">LONDON SE5</div>
@@ -156,7 +173,7 @@ button.chip:focus-visible, .sheet button:focus-visible, #start:focus-visible { o
     <p>The real streets of Camberwell, built from OpenStreetMap. Keep your nose clean, or cause trouble and try to lose the Met before you’re nicked.</p>
     <button id="start" type="button" disabled>Loading map…</button>
     <div id="status"></div>
-    <div class="keys">Phone: drag left side to move, right side to look, FIRE to attack, GET IN near a car or moped.<br>Keyboard: WASD, Shift to run/boost, Space or click to attack, F to switch weapon, V to get in or out.</div>
+    <div class="keys">Phone: drag left side to move, right side to look, FIRE to attack, GET IN near a car or moped.<br>Keyboard: WASD, Shift to run/boost, Space or click to attack, F to switch weapon, V to get in or out. Knocked-out people drop cash: spend it in the back room at SE5 DIY Supplies.</div>
   </div>
 </div>
 
@@ -290,7 +307,15 @@ function polyFill(b, P, y, col) {
   const contour = P.map((p) => new THREE.Vector2(p[0], p[1]));
   let tris;
   try { tris = THREE.ShapeUtils.triangulateShape(contour, []); } catch { return; }
-  for (const t of tris) up(b, P[t[0]][0], P[t[0]][1], P[t[1]][0], P[t[1]][1], P[t[2]][0], P[t[2]][1], y, col);
+  for (const t of tris) upSub(b, P[t[0]][0], P[t[0]][1], P[t[1]][0], P[t[1]][1], P[t[2]][0], P[t[2]][1], y, col, 0);
+}
+// on open ground, big flat triangles would bridge over dips in the terrain; split them so every vertex sits on it
+function upSub(b, ax, az, bx, bz, cx, cz, y, col, depth) {
+  const ab = Math.hypot(bx - ax, bz - az), bc = Math.hypot(cx - bx, cz - bz), ca = Math.hypot(ax - cx, az - cz), m = Math.max(ab, bc, ca);
+  if (GROUND_BASE !== null || m < 4 || depth > 10) { up(b, ax, az, bx, bz, cx, cz, y, col); return; }
+  if (m === ab) { const mx = (ax + bx) / 2, mz = (az + bz) / 2; upSub(b, ax, az, mx, mz, cx, cz, y, col, depth + 1); upSub(b, mx, mz, bx, bz, cx, cz, y, col, depth + 1); }
+  else if (m === bc) { const mx = (bx + cx) / 2, mz = (bz + cz) / 2; upSub(b, ax, az, bx, bz, mx, mz, y, col, depth + 1); upSub(b, ax, az, mx, mz, cx, cz, y, col, depth + 1); }
+  else { const mx = (cx + ax) / 2, mz = (cz + az) / 2; upSub(b, ax, az, bx, bz, mx, mz, y, col, depth + 1); upSub(b, mx, mz, bx, bz, cx, cz, y, col, depth + 1); }
 }
 function pointInPoly(x, z, P) {
   let inside = false;
@@ -1176,7 +1201,7 @@ function makeChar(p) {
 function animChar(ch, speed, dt, turn = 0) {
   const u = ch.userData; if (!u.knees) return;
   const amp = clamp(speed / 2.2, 0, 1), run = clamp((speed - 3.2) / 4, 0, 1);
-  const stride = 1.05 + run * 1.1;
+  const stride = (1.05 + run * 1.1) * (u.stride || 1);
   u.phase += dt * (speed > 0.05 ? (speed / stride) * Math.PI : 0);
   u.t += dt;
   const ph = u.phase, k = 1 - Math.exp(-dt * 12);
@@ -1189,7 +1214,7 @@ function animChar(ch, speed, dt, turn = 0) {
     u.elbows[i].rotation.x = lerp(u.elbows[i].rotation.x, -(0.12 + 0.25 * amp + 1.05 * run * amp) + (run * amp) * Math.max(0, -sn) * 0.3, k);
   }
   const bob = (Math.abs(Math.cos(ph)) - 0.5) * (0.035 + 0.06 * run) * amp;
-  u.hips.position.y = 0.66 + bob + (1 - amp) * Math.sin(u.t * 2.1) * 0.006;
+  u.hips.position.y = (u.hipY || 0.66) + bob + (1 - amp) * Math.sin(u.t * 2.1) * 0.006;
   u.lean = lerp(u.lean, (0.03 + 0.24 * run) * amp, 1 - Math.exp(-dt * 6));
   u.roll = lerp(u.roll, clamp(-turn * 0.05, -0.22, 0.22) * amp, 1 - Math.exp(-dt * 8));
   u.hips.rotation.set(u.lean, Math.sin(ph) * 0.1 * amp, u.roll);
@@ -1368,25 +1393,10 @@ function build(D) {
     if (r.kind === 0) for (const p of [r.P[0], r.P[r.P.length - 1]]) disc(flatB, p[0], p[1], r.w / 2, y, col);
   }
   for (const r of roads) if (r.kind === 3) ribbon(flatB, r.P, r.w, 0.1, FOOT);
-  // kerbs and waiting restrictions: double yellow lines, double red on TfL red routes (trunk roads)
-  const KERB = C(0xb3aea3), YEL = C(0xe8c21a), REDL = C(0xc0262c);
-  for (const r of roads) if (r.kind === 0 && r.P.length > 1) {
-    const [kl, kr] = ribbonEdges(r.P, r.w + 0.2);
-    ribbon(flatB, kl, 0.22, 0.085, KERB); ribbon(flatB, kr, 0.22, 0.085, KERB);
-    const lc = r.hw === 'trunk' || r.hw === 'trunk_link' ? REDL : YEL;
-    for (const off of [0.55, 0.85]) { const [l, rr] = ribbonEdges(r.P, r.w - off); ribbon(flatB, l, 0.1, 0.105, lc); ribbon(flatB, rr, 0.1, 0.105, lc); }
-  }
+  buildCarGrid(W, roads);
+  roadMarkings(W, roads, flatB, C);
   for (const r of roads) {
     r.P.forEach((p) => grow(p[0], p[1]));
-    if (r.kind === 0 && r.w >= 5.5) { // dashed centre line
-      for (let i = 0; i < r.P.length - 1; i++) {
-        const [ax, az] = r.P[i], [bx, bz] = r.P[i + 1]; const L = Math.hypot(bx - ax, bz - az);
-        for (let s = 2; s < L - 3; s += 9) {
-          const t0 = s / L, t1 = (s + 3) / L;
-          ribbon(flatB, [[lerp(ax, bx, t0), lerp(az, bz, t0)], [lerp(ax, bx, t1), lerp(az, bz, t1)]], 0.15, 0.11, LINE);
-        }
-      }
-    }
     if (r.name) for (let i = 0; i < r.P.length - 1; i++) {
       const [ax, az] = r.P[i], [bx, bz] = r.P[i + 1], pad = r.w / 2 + 16;
       W.roadGrid.addBox(Math.min(ax, bx) - pad, Math.min(az, bz) - pad, Math.max(ax, bx) + pad, Math.max(az, bz) + pad, [ax, az, bx, bz, r.w, r.name, r.hw]);
@@ -1447,7 +1457,6 @@ function build(D) {
 
   W.insideBuilding = (x, z) => W.bldGrid.near(x, z).some((p) => pointInPoly(x, z, p.P));
   W.buildingAt = (x, z) => W.bldGrid.near(x, z).find((p) => pointInPoly(x, z, p.P));
-  buildCarGrid(W, roads);
   buildStreetFurniture(W, roads, D.pois.map(([name, kind, x, z]) => ({ name, kind, x, z })));
   buildParkedCars(W, roads);
 
@@ -1579,16 +1588,16 @@ const keys = new Set();
 let fireHeld = false, mouseFire = false, mouseDown = null;
 addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
-  if (k === 'f') setWeapon(combat.weapon + 1);
+  if (k === 'f') nextWeapon();
   if (k === 'v' || k === 'enter') { veh.active ? exitVehicle() : enterVehicle(); }
-  if (k === '1' || k === '2' || k === '3') setWeapon(+k - 1);
+  if (k >= '1' && k <= '6' && WEAPONS[+k - 1] && owned.has(WEAPONS[+k - 1].id)) setWeapon(+k - 1);
   if (k === ' ') e.preventDefault();
 });
 {
   const fb = $('fireBtn');
   fb.addEventListener('pointerdown', (e) => { e.preventDefault(); try { fb.setPointerCapture(e.pointerId); } catch {} fireHeld = true; attack(); });
   for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) fb.addEventListener(ev, () => { fireHeld = false; });
-  $('weaponBtn').addEventListener('click', () => setWeapon(combat.weapon + 1));
+  $('weaponBtn').addEventListener('click', () => nextWeapon());
   $('carBtn').addEventListener('pointerdown', (e) => { e.preventDefault(); veh.active ? exitVehicle() : enterVehicle(); });
   const BLOOD_NAMES = ['Off', 'On', 'Gore'];
   const setBlood = (m) => { blood.mode = m; store.set('blood', m); $('bloodBtn').textContent = BLOOD_NAMES[m]; if (m === 2) toast('<b>Gore mode</b>Heavier blood, and limbs can come off. Children and dogs are never harmed.', 2600); };
@@ -1729,8 +1738,8 @@ const PLACES = [
 ];
 function buildPlaces() {
   const ul = $('placeList'); ul.innerHTML = '';
-  for (const [name, sub, lat, lon] of PLACES) {
-    const [x, z] = toXZ(lat, lon);
+  for (const [name, sub, lat, lon, xz] of PLACES) {
+    const [x, z] = xz || toXZ(lat, lon);
     if (!world || x < world.bounds[0] - 20 || x > world.bounds[2] + 20 || z < world.bounds[1] - 20 || z > world.bounds[3] + 20) continue;
     const li = document.createElement('li'); const b = document.createElement('button'); b.type = 'button';
     b.innerHTML = `${name}<small>${sub}</small>`;
@@ -1757,7 +1766,7 @@ function setPaused(on) {
 }
 $('pauseBtn').addEventListener('click', () => setPaused(true));
 $('resumeBtn').addEventListener('click', () => setPaused(false));
-addEventListener('keydown', (e) => { if (e.key === 'Escape' || e.key.toLowerCase() === 'p') { if (!$('places').hidden) { $('places').hidden = true; return; } setPaused(!paused); } });
+addEventListener('keydown', (e) => { if (e.key === 'Escape' || e.key.toLowerCase() === 'p') { if (!$('shop').hidden) { closeShop(); return; } if (!$('places').hidden) { $('places').hidden = true; return; } setPaused(!paused); } });
 $('placesBtn').addEventListener('click', () => { if (wanted.stars > 0) return; $('pause').hidden = true; $('places').hidden = false; });
 $('closePlaces').addEventListener('click', () => { $('places').hidden = true; if (paused) $('pause').hidden = false; });
 
@@ -1969,30 +1978,29 @@ function stepPhysics(dt) {
 }
 
 const WEAPONS = [
-  { name: 'Sword', melee: true, dmg: 2, range: 2.6, arc: 1.1, rate: 0.42, knock: 8 },
-  { name: 'Blaster', dmg: 1, speed: 75, rate: 0.16, knock: 3.5, spread: 0.02, pellets: 1, col: 0x7ff3ff },
-  { name: 'Shotgun', dmg: 1, speed: 60, rate: 0.75, knock: 5, spread: 0.12, pellets: 6, col: 0xffd36b },
+  { id: 'fists', name: 'Fists', melee: true, dmg: 1, range: 1.8, arc: 0.9, rate: 0.34, knock: 5, price: 0 },
+  { id: 'bat', name: 'Cricket bat', melee: true, dmg: 2, range: 2.5, arc: 1.1, rate: 0.5, knock: 10, price: 40, blurb: 'English willow. Barely used.' },
+  { id: 'machete', name: 'Machete', melee: true, sharp: true, dmg: 3, range: 2.5, arc: 1.0, rate: 0.42, knock: 7, price: 90, blurb: '“For the garden.”' },
+  { id: 'pistol', name: 'Pistol', dmg: 1, speed: 85, rate: 0.3, knock: 3, spread: 0.015, pellets: 1, col: 0xffe08a, price: 160, blurb: 'Fell off the back of a lorry.' },
+  { id: 'shotgun', name: 'Shotgun', dmg: 1, speed: 60, rate: 0.8, knock: 5, spread: 0.12, pellets: 6, col: 0xffd36b, price: 320, blurb: 'Sawn off. Licence not included.' },
+  { id: 'smg', name: 'SMG', dmg: 1, speed: 90, rate: 0.085, knock: 2.5, spread: 0.05, pellets: 1, col: 0xfff0b0, price: 650, blurb: 'Loud. Very loud.' },
 ];
 const combat = {
-  hp: 100, maxHp: 100, wave: 0, kills: 0, best: +(store.get('bestWave') || 0), weapon: 1,
+  hp: 100, maxHp: 100, wave: 0, kills: 0, best: +(store.get('bestWave') || 0), weapon: 0,
   cd: 0, swing: 0, calm: 5, state: 'calm', aliens: [], shots: [], spawnLeft: 0, spawnT: 0, hurtT: 0, held: false,
 };
 
 // Weapon models held in the player's right hand
 function makeWeaponModels(hand) {
-  const sword = new THREE.Group();
-  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.05, 0.03), lam(0xd9dee4)); blade.position.y = -0.62; sword.add(blade);
-  const guard = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.05, 0.08), lam(0x8a6a2a)); guard.position.y = -0.08; sword.add(guard);
-  const grip = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.18, 0.06), lam(0x3b2a1a)); grip.position.y = 0.04; sword.add(grip);
-  const blaster = new THREE.Group();
-  const b1 = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 0.42), lam(0x2c3138)); b1.position.set(0, -0.05, 0.15); blaster.add(b1);
-  const b2 = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.12), lam(0x7ff3ff)); b2.position.set(0, -0.02, 0.4); blaster.add(b2);
-  const shotgun = new THREE.Group();
-  const s1 = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.85), lam(0x4a3524)); s1.position.set(0, -0.05, 0.25); shotgun.add(s1);
-  const s2 = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.5), lam(0x2a2d31)); s2.position.set(0, 0.04, 0.45); shotgun.add(s2);
-  for (const m of [sword, blaster, shotgun]) { m.position.y = -0.04; m.traverse((o) => { if (o.isMesh) o.castShadow = true; }); hand.add(m); }
-  sword.rotation.x = -1.4; // blade points forward from the fist
-  return [sword, blaster, shotgun];
+  const grp = (parts) => { const g = new THREE.Group(); for (const [w, h, d, col, x, y, z] of parts) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), lam(col)); m.position.set(x, y, z); m.castShadow = true; g.add(m); } g.position.y = -0.04; hand.add(g); return g; };
+  const fists = grp([]);
+  const bat = grp([[0.05, 0.3, 0.05, 0x2a1a10, 0, 0.02, 0], [0.12, 0.62, 0.05, 0xe0c890, 0, -0.44, 0]]);
+  const machete = grp([[0.06, 0.18, 0.06, 0x1a1a1a, 0, 0.04, 0], [0.09, 0.66, 0.02, 0xd9dee4, 0, -0.38, 0]]);
+  const pistol = grp([[0.07, 0.14, 0.06, 0x1d1f24, 0, -0.04, 0.02], [0.07, 0.07, 0.24, 0x2c3138, 0, 0.03, 0.09]]);
+  const shotgun = grp([[0.12, 0.12, 0.6, 0x4a3524, 0, -0.05, 0.12], [0.08, 0.08, 0.36, 0x2a2d31, 0, 0.04, 0.38]]);
+  const smg = grp([[0.09, 0.16, 0.08, 0x1d1f24, 0, -0.06, 0.02], [0.1, 0.1, 0.42, 0x2c3138, 0, 0.03, 0.14], [0.05, 0.2, 0.05, 0x1d1f24, 0, -0.12, 0.16]]);
+  for (const m of [bat, machete]) m.rotation.x = -1.4; // blades and bats point forward from the fist
+  return [fists, bat, machete, pistol, shotgun, smg];
 }
 function setWeapon(i) {
   combat.weapon = (i + WEAPONS.length) % WEAPONS.length;
@@ -2204,7 +2212,7 @@ function combatTick(dt) {
   }
   // weapon pose: sword swings down through the arc; guns are held out level
   const pu = player.mesh.userData, arm = pu.arms[1];
-  if (player.rag) {} else if (combat.swing > 0 && WEAPONS[combat.weapon].melee) { arm.rotation.x = lerp(1.0, -2.6, combat.swing / 0.28); pu.elbows[1].rotation.x = -0.2; }
+  if (player.rag) {} else if (combat.swing > 0 && WEAPONS[combat.weapon].melee) { if (WEAPONS[combat.weapon].id === 'fists') { arm.rotation.x = -1.55 * Math.sin(Math.PI * combat.swing / 0.28); pu.elbows[1].rotation.x = -0.1; } else { arm.rotation.x = lerp(1.0, -2.6, combat.swing / 0.28); pu.elbows[1].rotation.x = -0.2; } }
   else if (!WEAPONS[combat.weapon].melee && (combat.held || combat.swing > 0 || nearestTarget(25, 1.2))) { arm.rotation.x = -1.5; pu.elbows[1].rotation.x = 0; }
   stepShots(dt);
 }
@@ -2227,11 +2235,12 @@ function ragdollify(ch, vel, keep = false) {
   ch.updateMatrixWorld(true);
   u.knees.forEach((k) => (k.rotation.x = 0.25)); u.elbows.forEach((e) => (e.rotation.x = -0.3));
   ch.updateMatrixWorld(true);
+  const R = u.rag || { torso: [0.27, 0.33, 0.16], torsoOff: [0, 0, 0], head: [0.23, 0.23, 0.22], leg: [0.1, 0.34, 0.11], legOff: -0.34, arm: [0.09, 0.29, 0.1], armOff: -0.29 };
   const specs = [
-    { obj: u.torso, half: [0.27, 0.33, 0.16], off: [0, 0, 0], mass: 30 },
-    { obj: u.head, half: [0.23, 0.23, 0.22], off: [0, 0, 0], mass: 6, neck: true },
-    ...u.legs.map((o) => ({ obj: o, half: [0.1, 0.34, 0.11], off: [0, -0.34, 0], mass: 9, pin: true })),
-    ...u.arms.map((o) => ({ obj: o, half: [0.09, 0.29, 0.1], off: [0, -0.29, 0], mass: 4, pin: true })),
+    { obj: u.torso, half: R.torso, off: R.torsoOff, mass: 30 },
+    { obj: u.head, half: R.head, off: [0, 0, 0], mass: 6, neck: true },
+    ...u.legs.map((o) => ({ obj: o, half: R.leg, off: [0, R.legOff, 0], mass: 9, pin: true })),
+    ...u.arms.map((o) => ({ obj: o, half: R.arm, off: [0, R.armOff, 0], mass: 4, pin: true })),
   ];
   const parts = [];
   for (const sp of specs) {
@@ -2341,6 +2350,7 @@ function hitCivilian(mv, dmg, dx, dz, knock, src = 'player') {
     for (const d of dogs) if (d.owner === mv) { d.lastOwner = mv; d.owner = null; }
     const rdC = ragdollify(mv.mesh, [dx * Math.min(knock * 0.5, 12), 1.6 + Math.min(knock * 0.08, 3), dz * Math.min(knock * 0.5, 12)]);
     bloodPool(rdC); goreOnKnockout(rdC, dmg, dx, dz);
+    spawnCash(o.x, o.z, 5 * (1 + Math.floor(Math.random() * 6)));
     for (const dg of dogs) if (dg.lastOwner === mv) dg.body = rdC;
     respawnPed();
     for (const w of movers) if (w.kind === 'ped' && Math.hypot(w.mesh.position.x - o.x, w.mesh.position.z - o.z) < 14) { w.panic = 10; if (performance.now() - lastCivLine > 1800) { lastCivLine = performance.now(); say(w.mesh, 'civPanic'); } }
@@ -2551,7 +2561,7 @@ function shotPlayer(dx, dz) {
 function hitOfficer(of, dmg, dx, dz, knock) {
   of.hp -= dmg; of.stun = 0.3; of.vx += dx * knock; of.vz += dz * knock; addHeat(2);
   bloodSpray(of.x, 1.2, of.z, dx, dz, dmg > 5 ? 18 : 8);
-  if (of.hp <= 0) { if (of.laser) scene.remove(of.laser); police.splice(police.indexOf(of), 1); const rdO = ragdollify(of.mesh, [dx * Math.min(knock * 0.5, 12), 1.6 + Math.min(knock * 0.08, 3), dz * Math.min(knock * 0.5, 12)]); bloodPool(rdO); goreOnKnockout(rdO, dmg, dx, dz); }
+  if (of.hp <= 0) { if (of.laser) scene.remove(of.laser); police.splice(police.indexOf(of), 1); const rdO = ragdollify(of.mesh, [dx * Math.min(knock * 0.5, 12), 1.6 + Math.min(knock * 0.08, 3), dz * Math.min(knock * 0.5, 12)]); bloodPool(rdO); goreOnKnockout(rdO, dmg, dx, dz); spawnCash(of.x, of.z, 10 + 5 * Math.floor(Math.random() * 5)); }
   else if (Math.random() < 0.6) say(of.mesh, 'hit', { cop: true });
 }
 function policeTick(dt) {
@@ -2825,7 +2835,7 @@ function bloodPool(rd) { if (blood.on) rd.bleed = 1.4; if (blood.mode === 2) rd.
 // Gore: a sword or a fast car can take a limb or a head clean off
 function goreOnKnockout(rd, dmg, dx, dz) {
   if (blood.mode !== 2) return;
-  const chance = dmg >= 99 ? 0.35 : WEAPONS[combat.weapon].melee ? 0.55 : 0.2;
+  const chance = dmg >= 99 ? 0.35 : WEAPONS[combat.weapon].sharp ? 0.6 : WEAPONS[combat.weapon].melee ? 0.15 : 0.2;
   if (Math.random() < chance) sever(rd, Math.random() < 0.22 ? 1 : 2 + Math.floor(Math.random() * 4), dx, dz);
 }
 function sever(rd, idx, dx, dz) {
@@ -2878,6 +2888,9 @@ const LINES = {
   civPanic: ['Run!', 'Oh my days!', 'Allow it!', 'Nah, nah, nah!', 'Leg it!'],
   bark: ['WOOF! WOOF!', 'Grrrr…', 'RUFF!', 'Woof!'],
   carjack: ['That’s my car!', 'Oi! My motor!', 'You are joking me!'],
+  shopHi: ['Screws, rawlplugs… anything else?', 'Looking for something special?', 'Back room’s open, if you know what I mean.', 'We do keys cut. And other things.'],
+  shopHot: ['Not with the Old Bill on you, mate.', 'Come back when it’s quiet.', 'Keep walking. I never saw you.'],
+  shopSold: ['Pleasure doing business.', 'You didn’t get it here.', 'No refunds.', 'Mind how you go.'],
 };
 const bubbles = [];
 let lastCivLine = 0;
@@ -2941,7 +2954,7 @@ function spawnMopeds(W) {
   let n = 0;
   for (let t = 0; t < 200 && n < 12; t++) {
     const r = roads[Math.floor(rnd() * roads.length)], i = Math.floor(rnd() * (r.P.length - 1));
-    const [ax, az] = r.P[i], [bx, bz] = r.P[i + 1], L = Math.hypot(bx - ax, bz - az); if (L < 6) continue;
+    const [ax, az] = r.P[i], [bx, bz] = r.P[i + 1], L = Math.hypot(bx - ax, bz - az); if (L < 1) continue;
     const s = rnd(), x = lerp(ax, bx, s), z = lerp(az, bz, s), dx = (bx - ax) / L, dz = (bz - az) / L, side = rnd() < 0.5 ? -1 : 1, off = r.w / 2 + 0.9;
     const px = x + dz * off * side, pz = z - dx * off * side;
     if (W.insideBuilding(px, pz) || W.onCarriageway(px, pz, 0.2)) continue;
@@ -3005,12 +3018,12 @@ function driveTick(dt, ix, iy, boost) {
   const nh = d.h - steer * dt;
   const nx = d.x + Math.sin(nh) * d.v * dt, nz = d.z + Math.cos(nh) * d.v * dt;
   if (!vehicleBlocked(d, nx, nz, nh)) { d.x = nx; d.z = nz; d.h = nh; }
-  else { if (Math.abs(d.v) > 8) hurt(Math.min(20, Math.abs(d.v)), 'crash'); d.v *= -0.25; }
+  else { if (d.kind === 'moped' && Math.abs(d.v) > 9) { throwOff(d, Math.abs(d.v)); return; } if (Math.abs(d.v) > 8) hurt(Math.min(20, Math.abs(d.v)), 'crash'); d.v *= -0.25; }
   // traffic is solid
   for (const mv of movers) {
     if (mv.kind !== 'car' && mv.kind !== 'bus') continue;
     const [lx, lz] = toLocal(mv.mesh.position, mv.heading, d.x + Math.sin(d.h) * S.half[1], d.z + Math.cos(d.h) * S.half[1]);
-    if (Math.abs(lx) < mv.half[0] + 0.3 && Math.abs(lz) < mv.half[1] + 0.3) { if (Math.abs(d.v) > 8) hurt(10, 'crash'); d.v *= -0.3; d.x -= Math.sin(d.h) * 0.3; d.z -= Math.cos(d.h) * 0.3; }
+    if (Math.abs(lx) < mv.half[0] + 0.3 && Math.abs(lz) < mv.half[1] + 0.3) { if (d.kind === 'moped' && Math.abs(d.v) > 7) { throwOff(d, Math.abs(d.v)); return; } if (Math.abs(d.v) > 8) hurt(10, 'crash'); d.v *= -0.3; d.x -= Math.sin(d.h) * 0.3; d.z -= Math.cos(d.h) * 0.3; }
   }
   // people: adults and police go flying; children and dogs always get out of the way
   const sp = Math.abs(d.v), fx = Math.sin(d.h), fz = Math.cos(d.h);
@@ -3037,9 +3050,9 @@ function driveTick(dt, ix, iy, boost) {
   const pm = player.mesh, u = pm.userData;
   if (d.kind === 'car') pm.visible = false;
   else {
-    pm.visible = true; pm.position.set(d.x - Math.sin(d.h) * 0.2, d.mesh.position.y + S.seatY - 0.55, d.z - Math.cos(d.h) * 0.2); pm.rotation.order = 'YXZ'; pm.rotation.set(d.mesh.rotation.x, d.h, d.mesh.rotation.z);
+    pm.visible = true; pm.position.set(d.x - Math.sin(d.h) * 0.2, d.mesh.position.y + S.seatY + 0.11 - (u.hipY || 0.66), d.z - Math.cos(d.h) * 0.2); pm.rotation.order = 'YXZ'; pm.rotation.set(d.mesh.rotation.x, d.h, d.mesh.rotation.z);
     u.legs.forEach((l) => (l.rotation.x = -1.35)); u.knees.forEach((k) => (k.rotation.x = 1.45)); u.arms.forEach((a) => (a.rotation.x = -1.1)); u.elbows.forEach((e) => (e.rotation.x = -0.3));
-    u.hips.rotation.set(0.25, 0, 0); u.hips.position.y = 0.66;
+    u.hips.rotation.set(0.25, 0, 0); u.hips.position.y = u.hipY || 0.66;
   }
 }
 
@@ -3199,9 +3212,10 @@ function dress(ch, o) {
   }
   if (o.stoop) u.stoop = o.stoop;
   // an umbrella, shown when it rains
-  const umb = new THREE.Group(); umb.position.set(0.32, 1.5, 0.05); u.hips.add(umb);
-  const canopy = new THREE.Mesh(new THREE.ConeGeometry(0.62, 0.28, 8), lam(o.umbrella || pick([0x16121c, 0x2f6db5, 0xd8382a, 0x3d6b3b]))); canopy.position.y = 0.25; umb.add(canopy);
-  addTo(umb, new THREE.BoxGeometry(0.03, 0.75, 0.03), 0x111111, 0, -0.12, 0);
+  const umb = new THREE.Group(); ch.add(umb);
+  const canopy = new THREE.Mesh(new THREE.ConeGeometry(0.62, 0.28, 8), lam(o.umbrella || pick([0x16121c, 0x2f6db5, 0xd8382a, 0x3d6b3b]))); canopy.position.y = 0.86; umb.add(canopy);
+  addTo(umb, new THREE.BoxGeometry(0.03, 0.8, 0.03), 0x111111, 0, 0.42, 0);
+  addTo(umb, new THREE.BoxGeometry(0.05, 0.1, 0.05), 0x3a2414, 0, 0.02, 0);
   umb.visible = false; u.umbrella = umb;
   if (!o.noUmbrella && Math.random() < 0.5) umbrellas.push(ch);
 }
@@ -3344,7 +3358,7 @@ function frame(now) {
   resolveContacts(dt);
   const pm = player.mesh;
   if (!player.rag && !veh.active) { pm.position.set(player.x, G(player.x, player.z), player.z); pm.rotation.set(0, player.face, 0); animChar(pm, player.speed, dt, player.turn || 0); }
-  bloodTick(dt); bubbleTick(dt); hitFxTick(dt); weatherTick(dt);
+  bloodTick(dt); bubbleTick(dt); hitFxTick(dt); weatherTick(dt); cashTick(dt); shopTick(dt);
   if (world.beaconGlobes) world.beaconGlobes.visible = Math.floor(now / 500) % 2 === 0;
   // idle: after a few seconds standing still, get the phone out
   player.idleT = player.speed < 0.15 && !veh.active && !player.rag && !combat.held ? (player.idleT || 0) + dt : 0;
@@ -3367,7 +3381,7 @@ function frame(now) {
 
   // movers
   for (const mv of movers) {
-    if (mv.pause > 0) { mv.pause -= dt; if (mv.kind === 'ped') animChar(mv.mesh, 0, dt); if (mv.kind === 'dog') animDog(mv.mesh, 0, dt); continue; }
+    if (mv.pause > 0) { mv.pause -= dt; if (mv.kind === 'ped') { animChar(mv.mesh, 0, dt); if (mv.mesh.userData.umbrella && mv.mesh.userData.umbrella.visible) holdUmbrella(mv.mesh); } if (mv.kind === 'dog') animDog(mv.mesh, 0, dt); continue; }
     if (mv.kind === 'ped' || mv.kind === 'dog') {
       let [al, ad] = nearestAlienTo(mv.mesh.position.x, mv.mesh.position.z);
       if (mv.panic > 0) { mv.panic -= dt; const pd = Math.hypot(player.x - mv.mesh.position.x, player.z - mv.mesh.position.z); if (pd < ad) { al = player; ad = pd; } }
@@ -3396,6 +3410,7 @@ function frame(now) {
     mv.mesh.rotation.y = mv.heading;
     if (mv.kind === 'ped') {
       animChar(mv.mesh, mv.cur, dt);
+      if (mv.mesh.userData.umbrella && mv.mesh.userData.umbrella.visible && !(mv.cower > 0)) holdUmbrella(mv.mesh);
       if (mv.cower > 0) { const u = mv.mesh.userData; u.hips.position.y = 0.36; u.hips.rotation.x = 0.55; u.legs.forEach((l) => (l.rotation.x = -1.3)); u.knees.forEach((k) => (k.rotation.x = 2.0)); u.arms.forEach((a) => { a.rotation.x = -2.7; a.rotation.z = 0; }); u.elbows.forEach((e) => (e.rotation.x = -1.9)); u.head.rotation.x = 0.5; }
     }
     if (mv.kind === 'dog') animDog(mv.mesh, mv.cur, dt);
@@ -3464,6 +3479,215 @@ function renderFrame() {
 const escapeHtml = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // ---------- boot ----------
+// ---------- cash: knocked-out people drop banknotes ----------
+const wallet = { cash: +(store.get('wallet') || 0) };
+const cashDrops = [];
+const NOTE_COLS = [0x3aa48a, 0xc8783a, 0x8a4aa8, 0xc83a3a]; // £5 teal, £10 orange, £20 purple, £50 red
+function spawnCash(x, z, amount) {
+  const g = new THREE.Group();
+  const n = 1 + Math.min(3, Math.floor(amount / 20));
+  for (let i = 0; i < n; i++) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.02, 0.18), new THREE.MeshBasicMaterial({ color: NOTE_COLS[Math.min(3, Math.floor(amount / 20))] })); m.position.set((Math.random() - 0.5) * 0.15, i * 0.03, (Math.random() - 0.5) * 0.15); m.rotation.y = Math.random(); g.add(m); }
+  const px = x + (Math.random() - 0.5) * 1.4, pz = z + (Math.random() - 0.5) * 1.4;
+  g.position.set(px, G(px, pz) + 0.35, pz); scene.add(g);
+  cashDrops.push({ g, x: px, z: pz, amount, t: 0 });
+}
+function cashTick(dt) {
+  for (let i = cashDrops.length - 1; i >= 0; i--) {
+    const c = cashDrops[i]; c.t += dt;
+    c.g.rotation.y += dt * 2.5; c.g.position.y = G(c.x, c.z) + 0.35 + Math.sin(c.t * 3) * 0.08;
+    const d = Math.hypot(player.x - c.x, player.z - c.z);
+    if (d < 1.6 && !player.rag && !veh.active) {
+      wallet.cash += c.amount; store.set('wallet', wallet.cash); updateWallet();
+      toast(`<b>+£${c.amount}</b>Pocketed. Spend it somewhere discreet.`, 1500);
+      scene.remove(c.g); cashDrops.splice(i, 1);
+    } else if (c.t > 120) { scene.remove(c.g); cashDrops.splice(i, 1); }
+  }
+}
+function updateWallet() { const el = $('cash'); if (el) el.textContent = '£' + wallet.cash; }
+
+// ---------- weapons you can own ----------
+const OWNED_DEFAULT = ['fists'];
+const owned = new Set(store.get('owned') || OWNED_DEFAULT);
+function ownedIdx() { return WEAPONS.map((w, i) => [w, i]).filter(([w]) => owned.has(w.id)).map(([, i]) => i); }
+function nextWeapon() { const o = ownedIdx(); const k = o.indexOf(combat.weapon); setWeapon(o[(k + 1) % o.length]); }
+
+// ---------- SE5 DIY Supplies (fictional): a hardware shop with a back room ----------
+const SHOP = { name: 'SE5 DIY Supplies', x: 0, z: 0, keeper: null, open: false };
+function setupShop(W, D) {
+  // a DIY/hardware shop from the map becomes our fictional shop (its real name is replaced)
+  const p = D.pois.find((q) => q[0] === SHOP.name) || D.pois.find((q) => q[1] === 'doityourself') || D.pois.find((q) => q[1] === 'hardware') || D.pois.find((q) => q[1] === 'convenience');
+  let [x, z] = p ? [p[2], p[3]] : toXZ(51.4739, -0.0905);
+  const rd = streetNearest(W, x, z);
+  if (rd) { x = rd.px + rd.dz * (rd.w / 2 + 1.6) * rd.side; z = rd.pz - rd.dx * (rd.w / 2 + 1.6) * rd.side; }
+  [x, z] = freeSpot(x, z);
+  SHOP.x = x; SHOP.z = z;
+  // the shopkeeper loiters by the door in a brown work coat
+  const k = makeChar({ top: 0x6b4f3a, legs: 0x2a2d35, skin: 0xd9a47c, hair: 0x6e6a66, shoe: 0x222222 });
+  applyFace(k, 20); k.position.set(x, G(x, z), z); k.rotation.y = rd ? Math.atan2(-rd.dz * rd.side, rd.dx * rd.side) : 0;
+  scene.add(k); SHOP.keeper = k;
+  PLACES.push([SHOP.name, 'Hardware. Ask about the back room.', 0, 0, [x, z]]);
+}
+function shopTick(dt) {
+  if (!SHOP.keeper) return;
+  animChar(SHOP.keeper, 0, dt);
+  const d = Math.hypot(player.x - SHOP.x, player.z - SHOP.z);
+  const near = d < 3.2 && !veh.active && !player.rag && combat.state !== 'dead';
+  $('shopBtn').hidden = !near;
+  if (near && !SHOP.greeted) { SHOP.greeted = true; say(SHOP.keeper, wanted.stars ? 'shopHot' : 'shopHi', { dur: 2.6 }); }
+  if (d > 8) SHOP.greeted = false;
+}
+function openShop() {
+  if (wanted.stars > 0) { say(SHOP.keeper, 'shopHot', { dur: 2.4 }); toast('<b>Not now</b>“Not with the Old Bill on you, mate.”', 2200); return; }
+  paused = true; $('shop').hidden = false; renderShop();
+}
+function closeShop() { $('shop').hidden = true; paused = false; }
+function renderShop() {
+  $('shopCash').textContent = '£' + wallet.cash;
+  const ul = $('shopList'); ul.innerHTML = '';
+  for (const [i, w] of WEAPONS.entries()) {
+    if (w.id === 'fists') continue;
+    const li = document.createElement('li'), have = owned.has(w.id), afford = wallet.cash >= w.price;
+    li.innerHTML = `<div><b>${w.name}</b><small>${w.blurb}</small></div>`;
+    const b = document.createElement('button'); b.type = 'button';
+    b.textContent = have ? (combat.weapon === i ? 'Equipped' : 'Equip') : `£${w.price}`;
+    b.disabled = (!have && !afford) || (have && combat.weapon === i);
+    b.addEventListener('click', () => {
+      if (!have) { wallet.cash -= w.price; store.set('wallet', wallet.cash); owned.add(w.id); store.set('owned', [...owned]); updateWallet(); say(SHOP.keeper, 'shopSold', { dur: 2.2 }); }
+      setWeapon(i); renderShop();
+    });
+    li.appendChild(b); ul.appendChild(li);
+  }
+}
+
+// ---------- coming off the moped ----------
+function throwOff(d, speed) {
+  const fx = Math.sin(d.h), fz = Math.cos(d.h);
+  exitVehicle();
+  d.mesh.rotation.z = 1.35; // the moped goes down on its side
+  player.rag = ragdollify(player.mesh, [fx * speed * 0.8, 3 + speed * 0.12, fz * speed * 0.8], true); player.down = 2.2;
+  hurt(Math.min(30, 6 + speed * 1.2), 'crash');
+  toast('<b>Came off!</b>Mind the kerb.', 1600);
+}
+
+// ---------- umbrellas held in the hand, canopy over the head ----------
+const _hv = new THREE.Vector3();
+function holdUmbrella(ch) {
+  const u = ch.userData, umb = u.umbrella;
+  u.arms[0].rotation.x = -0.55; u.arms[0].rotation.z = 0.25; u.elbows[0].rotation.x = -1.55;
+  u.hands[0].updateWorldMatrix(true, false); u.hands[0].getWorldPosition(_hv); ch.worldToLocal(_hv);
+  umb.position.copy(_hv); umb.rotation.set(0, 0, 0);
+}
+
+// ---------- a more realistic body (trial): about seven heads tall ----------
+function makeCharReal(p) {
+  const root = new THREE.Group(), hipY = 1.0;
+  const hips = new THREE.Group(); hips.position.y = hipY; root.add(hips);
+  const box = (parent, w, h, d, col, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), lam(col)); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m; };
+  const torso = new THREE.Group(); torso.position.y = 0.3; hips.add(torso);
+  box(torso, 0.42, 0.32, 0.23, p.top, 0, 0.11, 0);           // chest
+  box(torso, 0.46, 0.08, 0.24, p.top, 0, 0.24, 0);           // shoulders
+  box(torso, 0.34, 0.2, 0.2, p.top, 0, -0.14, 0);            // waist
+  box(torso, 0.025, 0.42, 0.01, 0x2a0c16, 0.02, 0.02, 0.118); // zip
+  box(torso, 0.34, 0.16, 0.22, p.legs, 0, -0.31, 0);         // pelvis (jeans)
+  box(torso, 0.35, 0.03, 0.225, 0x1a1a1a, 0, -0.23, 0);      // belt
+  box(torso, 0.3, 0.06, 0.25, p.trim || 0xf3e4b9, 0, 0.29, -0.005); // collar
+  box(torso, 0.1, 0.08, 0.1, p.skin, 0, 0.35, 0);            // neck
+  const head = new THREE.Group(); head.position.y = 0.8; hips.add(head);
+  box(head, 0.22, 0.26, 0.24, p.skin, 0, 0, 0);
+  box(head, 0.24, 0.08, 0.26, p.hair, 0, 0.13, -0.005);     // crown
+  box(head, 0.24, 0.17, 0.06, p.hair, 0, 0.04, -0.11);      // back
+  box(head, 0.24, 0.04, 0.05, p.hair, 0, 0.125, 0.105);       // fringe
+  for (const sd of [-1, 1]) box(head, 0.03, 0.12, 0.2, p.hair, sd * 0.115, 0.06, -0.01); // sides
+  const legs = [], knees = [], arms = [], elbows = [], hands = [];
+  for (const sd of [-1, 1]) {
+    const hip = new THREE.Group(); hip.position.set(sd * 0.09, -0.04, 0); hips.add(hip);
+    box(hip, 0.14, 0.45, 0.15, p.legs, 0, -0.22, 0);
+    const knee = new THREE.Group(); knee.position.y = -0.45; hip.add(knee);
+    box(knee, 0.12, 0.44, 0.13, p.legs, 0, -0.22, 0);
+    box(knee, 0.12, 0.08, 0.27, p.shoe, 0, -0.47, 0.05);
+    box(knee, 0.125, 0.02, 0.28, 0xd8d4ec, 0, -0.505, 0.05); // sole
+    legs.push(hip); knees.push(knee);
+    const shoulder = new THREE.Group(); shoulder.position.set(sd * 0.25, 0.56, 0); hips.add(shoulder);
+    box(shoulder, 0.1, 0.3, 0.11, p.top, 0, -0.14, 0);
+    const elbow = new THREE.Group(); elbow.position.y = -0.29; shoulder.add(elbow);
+    box(elbow, 0.09, 0.27, 0.1, p.top, 0, -0.13, 0);
+    const hand = new THREE.Group(); hand.position.y = -0.29; elbow.add(hand);
+    box(hand, 0.08, 0.1, 0.06, p.skin, 0, 0, 0);
+    arms.push(shoulder); elbows.push(elbow); hands.push(hand);
+  }
+  root.userData = { hips, torso, head, legs, knees, arms, elbows, hands, phase: 0, t: 0, lean: 0, roll: 0, hipY, stride: 1.4, real: true,
+    rag: { torso: [0.21, 0.36, 0.13], torsoOff: [0, -0.02, 0], head: [0.12, 0.14, 0.13], leg: [0.07, 0.47, 0.08], legOff: -0.47, arm: [0.055, 0.31, 0.06], armOff: -0.31 } };
+  return root;
+}
+function buildPlayerMesh() {
+  const real = store.get('pmodel') === 'real';
+  const was = player.mesh;
+  const p = { top: 0x4a1424, legs: 0x2a3550, skin: 0xe3b48f, hair: 0x2a1a10, shoe: 0xf3e4b9, trim: 0xf3e4b9 };
+  const m = real ? makeCharReal(p) : makeChar(p);
+  if (!real) { const trim = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.1, 0.36), lam(0xf3e4b9)); trim.position.y = 0.72; m.userData.hips.add(trim); }
+  applyFace(m, 1); if (real) { m.userData.face.scale.setScalar(0.5); m.userData.face.position.z = 0.121; }
+  const phone = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.17, 0.02), lam(0x16121c)); phone.position.set(0, -0.08, 0.08); phone.visible = false; m.userData.hands[0].add(phone); player.phone = phone;
+  if (was) { m.position.copy(was.position); m.rotation.copy(was.rotation); scene.remove(was); }
+  player.mesh = m; scene.add(m);
+  player.weapons = makeWeaponModels(m.userData.hands[1]); setWeapon(owned.has(WEAPONS[combat.weapon].id) ? combat.weapon : 0);
+  if ($('modelBtn')) $('modelBtn').textContent = real ? 'Realistic' : 'Classic';
+}
+
+// ---------- road markings that follow British conventions ----------
+// Lines run along the kerbs only, stop short of junctions and never cross another carriageway:
+// double red on red routes (trunk), double yellow near corners and on some main roads,
+// single yellow on most high streets, nothing on residential streets where people park.
+function roadMarkings(W, roads, flatB, C) {
+  const KERB = C(0xb3aea3), YEL = C(0xe8c21a), REDL = C(0xc0262c), LINE = C(0xf2f0e6);
+  // junctions: a point where roads meet other than a plain continuation (way ends count 1, through vertices 2)
+  const touch = new Map(), key = (p) => Math.round(p[0] * 2) + ',' + Math.round(p[1] * 2);
+  for (const r of roads) if (r.kind <= 1 && r.P.length > 1) r.P.forEach((p, i) => { const k = key(p); touch.set(k, (touch.get(k) || 0) + (i === 0 || i === r.P.length - 1 ? 1 : 2)); });
+  const jGrid = new Grid(20);
+  for (const [k, n] of touch) if (n >= 3) { const [x, z] = k.split(',').map((v) => v / 2); jGrid.addBox(x, z, x, z, [x, z]); }
+  const nearJunction = (x, z) => { let d = 1e9; for (let gx = -1; gx <= 1; gx++) for (let gz = -1; gz <= 1; gz++) for (const [jx, jz] of jGrid.near(x + gx * 20, z + gz * 20)) d = Math.min(d, Math.hypot(jx - x, jz - z)); return d; };
+  // is this point on another carriageway that crosses ours (not just the next stretch of the same street)?
+  const crossing = (x, z, ri, dx, dz, margin) => {
+    for (const s of W.carGrid.near(x, z)) {
+      if (s[5] === ri) continue;
+      const sx = s[2] - s[0], sz = s[3] - s[1], sl = Math.hypot(sx, sz) || 1;
+      if (Math.abs((sx * dx + sz * dz) / sl) > 0.85) continue;
+      if (segDist(x, z, s[0], s[1], s[2], s[3]) < s[4] / 2 + margin) return true;
+    }
+    return false;
+  };
+  roads.forEach((r, ri) => {
+    if (r.kind !== 0 || r.P.length < 2) return;
+    const shop = SHOP_STREETS.has(r.name), h = hashStr(r.name || 'road' + ri);
+    // double red on red routes; on main roads a mix by street; residential streets stay free for parking
+    const base = r.hw === 'trunk' || r.hw === 'trunk_link' ? 'dr'
+      : ['primary', 'secondary', 'tertiary', 'primary_link', 'secondary_link'].includes(r.hw) ? (shop ? (h < 0.6 ? 'sy' : 'dy') : (h < 0.35 ? 'dy' : h < 0.75 ? 'sy' : '')) : '';
+    const cum = pathLen(r.P), L = cum[cum.length - 1];
+    for (const side of [-1, 1]) {
+      const kerbs = [], lines = []; let ck = null, cl = null;
+      for (let s = 0; s <= L + 0.01; s += 1.5) {
+        const [x, z, dx, dz] = sampleAt(r.P, cum, Math.min(s, L)), nx = dz * side, nz = -dx * side;
+        const kx = x + nx * (r.w / 2 + 0.1), kz = z + nz * (r.w / 2 + 0.1);
+        const open = crossing(kx, kz, ri, dx, dz, 0.4);
+        const type = open ? '' : base === 'dr' ? 'dr' : nearJunction(x, z) < 12 ? 'dy' : base;
+        if (!open) { if (!ck) kerbs.push(ck = []); ck.push([kx, kz]); } else ck = null;
+        if (type) { if (!cl || cl.type !== type) { if (cl) cl.push([x, z, nx, nz]); cl = [[x, z, nx, nz]]; cl.type = type; lines.push(cl); } else cl.push([x, z, nx, nz]); } else cl = null;
+      }
+      for (const run of kerbs) if (run.length > 1) ribbon(flatB, run, 0.22, 0.085, KERB);
+      for (const run of lines) {
+        if (run.length < 2) continue;
+        const col = run.type === 'dr' ? REDL : YEL, offs = run.type === 'sy' ? [0.45] : [0.4, 0.68];
+        for (const o of offs) ribbon(flatB, run.map(([x, z, nx, nz]) => [x + nx * (r.w / 2 - o), z + nz * (r.w / 2 - o)]), 0.1, 0.105, col);
+      }
+    }
+    // dashed centre line, kept out of junctions
+    if (r.w >= 5.5) for (let s = 2; s < L - 3; s += 9) {
+      const [x0, z0, dx, dz] = sampleAt(r.P, cum, s), [x1, z1] = sampleAt(r.P, cum, s + 3);
+      if (crossing((x0 + x1) / 2, (z0 + z1) / 2, ri, dx, dz, 0.5) || nearJunction(x0, z0) < 8 || nearJunction(x1, z1) < 8) continue;
+      ribbon(flatB, [[x0, z0], [x1, z1]], 0.15, 0.11, LINE);
+    }
+  });
+}
+
 async function start(saved) {
   saved = saved || {};
   const status = $('status');
@@ -3480,6 +3704,10 @@ async function start(saved) {
   try { await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 2500))]); } catch {}
   await new Promise((r) => setTimeout(r, 30));
   await loadTerrain();
+  { // the DIY superstore becomes a fictional hardware shop with a back room
+    const p = D.pois.find((q) => q[0] === 'Camberwell Superstore') || D.pois.find((q) => q[1] === 'doityourself') || D.pois.find((q) => q[1] === 'hardware');
+    if (p) { p[0] = SHOP.name; p[1] = 'doityourself'; }
+  }
   world = build(D);
   buildPhysTerrain();
   console.log('cambers stats', JSON.stringify(world.stats));
@@ -3501,14 +3729,15 @@ async function start(saved) {
   $('weatherBtn').addEventListener('click', () => applyWeather((weather.mode + 1) % 3));
   $('bloodBtn').textContent = ['Off', 'On', 'Gore'][blood.mode]; $('lookBtn').textContent = LOOKS[lookIx].name;
   buildMini(world);
+  setupShop(world, D);
   buildPlaces();
-  player.mesh = makeChar({ top: 0x4a1424, legs: 0x2a3550, skin: 0xe3b48f, hair: 0x2a1a10, shoe: 0xf3e4b9 });
-  // cream hood trim — the Camberwell Beauty's border
-  const trim = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.1, 0.36), lam(0xf3e4b9)); trim.position.y = 0.72; player.mesh.userData.hips.add(trim);
-  applyFace(player.mesh, 1); dress(player.mesh, { hood: 0x4a1424, noUmbrella: true });
-  { const phone = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.17, 0.02), lam(0x16121c)); phone.position.set(0, -0.08, 0.08); phone.visible = false; player.mesh.userData.hands[0].add(phone); player.phone = phone; }
-  scene.add(player.mesh);
-  player.weapons = makeWeaponModels(player.mesh.userData.hands[1]); setWeapon(1);
+  buildPlayerMesh(); updateWallet();
+  $('modelBtn').addEventListener('click', () => {
+    if (player.rag || veh.active) { toast('<b>Not now</b>Try again on foot.', 1800); return; }
+    store.set('pmodel', store.get('pmodel') === 'real' ? 'classic' : 'real'); buildPlayerMesh();
+  });
+  $('shopBtn').addEventListener('click', () => openShop());
+  $('closeShop').addEventListener('click', () => closeShop());
   const pos = saved.pos || store.get('pos');
   const [gx, gz] = toXZ(51.47425, -0.09238);
   if (pos && isFinite(pos[0])) { player.x = pos[0]; player.z = pos[1]; player.face = pos[2] || 0; cam.yaw = pos[3] || cam.yaw; [player.x, player.z] = freeSpot(player.x, player.z); }
@@ -3526,6 +3755,6 @@ $('start').addEventListener('click', () => {
 window.claude?.hot?.snapshot?.(() => ({ pos: [player.x, player.z, player.face, cam.yaw] }));
 requestAnimationFrame(frame);
 window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
-window.__cambers = { player, cam, get world() { return world; }, G, hitCivilian, copShots, veh, drivables, enterVehicle, exitVehicle, blood, bubbles, combat, wanted, police, ragdolls, spawnAlien, get ufo() { return ufo; }, dogs, physObjs, movers, toXZ, teleport, renderer, scene };
+window.__cambers = { wallet, owned, cashDrops, SHOP, openShop, closeShop, spawnCash, buildPlayerMesh, setWeapon, WEAPONS, throwOff, player, cam, get world() { return world; }, G, hitCivilian, copShots, veh, drivables, enterVehicle, exitVehicle, blood, bubbles, combat, wanted, police, ragdolls, spawnAlien, get ufo() { return ufo; }, dogs, physObjs, movers, toXZ, teleport, renderer, scene };
 })();
 </script>
