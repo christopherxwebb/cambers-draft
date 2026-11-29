@@ -2,7 +2,10 @@
 
 > **Branch `lidar-terrain`:** real ground heights and building heights from Environment
 > Agency LiDAR (1 m DTM and DSM, Open Government Licence v3). `python3 tools/lidar.py`
-> rebuilds `public/terrain.bin` and adds measured heights to `public/camberwell.json`.
+> rebuilds `public/terrain.json` and adds measured heights to `public/camberwell.json`.
+> Also on this branch: a distant London skyline (approximate silhouettes), pixel faces,
+> outfits and body types, contact shadows, Clear/Overcast/Drizzle weather, front gardens,
+> zebra crossings with Belisha beacons, and several tree species.
 
 A small browser game: wander the real streets of Camberwell (London SE5) as a
 cartoon character. Streets, buildings, parks, trees, bus routes and shop/pub
