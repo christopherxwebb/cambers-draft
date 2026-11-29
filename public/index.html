@@ -1,5 +1,5 @@
 <meta charset="utf-8">
-<title>Cambers</title>
+<title>Cambers Ortho</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#4a1424">
@@ -43,6 +43,8 @@ button.chip:focus-visible, .sheet button:focus-visible, #start:focus-visible { o
 #hpFill { height: 100%; width: 100%; background: #6fd04f; transition: width .15s; }
 #hpFill.low { background: #e5483a; }
 #waveText { font-size: 14px; font-weight: 700; }
+.rot { display: flex; gap: 6px; pointer-events: auto; }
+.rot .chip { font-size: 18px; padding: 4px 12px; }
 .stars { color: #ffd23f; font-size: 18px; letter-spacing: 2px; }
 .stars.flash { animation: starflash .9s steps(2) 3; }
 @keyframes starflash { 50% { color: #fff; background: #d8382a; } }
@@ -95,8 +97,9 @@ button.chip:focus-visible, .sheet button:focus-visible, #start:focus-visible { o
 <div id="right" class="hud">
   <canvas id="mini" width="236" height="236" aria-label="Minimap"></canvas>
   <div class="chip stars" id="stars" hidden>☆☆☆☆☆</div>
-  <div class="chip" id="killChip">Aliens down <span id="kills">0</span></div>
+  <div class="chip" id="killChip">Best run <span id="kills">0:00</span></div>
   <button class="chip" id="weaponBtn" type="button"><span id="weaponName">Blaster</span> ⇄</button>
+  <div class="rot"><button class="chip" id="rotL" type="button" aria-label="Rotate view left">⟲</button><button class="chip" id="rotR" type="button" aria-label="Rotate view right">⟳</button></div>
   <button class="chip" id="placesBtn" type="button">Places</button>
   <button class="chip" id="lookBtn" type="button">Look: Pixel</button>
 </div>
@@ -107,7 +110,7 @@ button.chip:focus-visible, .sheet button:focus-visible, #start:focus-visible { o
 <button id="fireBtn" type="button" aria-label="Attack">FIRE</button>
 <div id="hurt" class="hud"></div>
 <div id="dead" hidden>
-  <div class="card"><h2 id="deadTitle">Overrun</h2><p id="deadText"></p><button id="retry" type="button">Defend SE5 again</button></div>
+  <div class="card"><h2 id="deadTitle">Overrun</h2><p id="deadText"></p><button id="retry" type="button">Back on the streets</button></div>
 </div>
 <div id="near" class="hud"></div>
 <div id="toast" class="hud"></div>
@@ -125,10 +128,10 @@ button.chip:focus-visible, .sheet button:focus-visible, #start:focus-visible { o
   <div class="card">
     <div class="eyebrow">LONDON SE5</div>
     <h1>Cambers</h1>
-    <p>Saucers are coming down over SE5. Grab a sword, a blaster and a shotgun, and hold the real streets of Camberwell, built from OpenStreetMap, wave after wave.</p>
+    <p>The real streets of Camberwell, built from OpenStreetMap. Keep your nose clean, or cause trouble and try to lose the Met before you’re nicked.</p>
     <button id="start" type="button" disabled>Loading map…</button>
     <div id="status"></div>
-    <div class="keys">Phone: drag left side to move, right side to look, FIRE to attack, tap the weapon to switch.<br>Keyboard: WASD, Shift to run, Space or click to attack, F or 1–3 to switch weapon.</div>
+    <div class="keys">Phone: drag left side to move, swipe right side or ⟲ ⟳ to turn the view, pinch to zoom, FIRE to attack.<br>Keyboard: WASD, Shift to run, Q/E to turn the view, +/− to zoom, Space to attack, F to switch weapon.</div>
   </div>
 </div>
 
@@ -646,7 +649,7 @@ function buildBuildings(W, D, N, grow) {
       edges.push({ a, b, len, nx, nz, mx, mz, road: r ? r.s[5] : '', gap: r ? Math.max(0, Math.hypot(r.x - mx, r.z - mz) - r.s[4] / 2) : 99, facing, signs: [] });
       minx = Math.min(minx, a[0]); minz = Math.min(minz, a[1]); maxx = Math.max(maxx, a[0]); maxz = Math.max(maxz, a[1]); cx += a[0]; cz += a[1];
       edgeGrid.addBox(Math.min(a[0], b[0]) - 14, Math.min(a[1], b[1]) - 14, Math.max(a[0], b[0]) + 14, Math.max(a[1], b[1]) + 14, [bi, i]);
-      W.wallGrid.addBox(Math.min(a[0], b[0]) - 1, Math.min(a[1], b[1]) - 1, Math.max(a[0], b[0]) + 1, Math.max(a[1], b[1]) + 1, [a[0], a[1], b[0], b[1]]);
+      W.wallGrid.addBox(Math.min(a[0], b[0]) - 1, Math.min(a[1], b[1]) - 1, Math.max(a[0], b[0]) + 1, Math.max(a[1], b[1]) + 1, [a[0], a[1], b[0], b[1], h]);
       grow(a[0], a[1]);
     }
     const bt = bti >= 0 ? N[bti] : 'yes';
@@ -1034,6 +1037,105 @@ function streetNearest(W, x, z) {
   return best;
 }
 
+// ---------- hand-placed pixel textures (ortho prototype) ----------
+// Each texel is about one screen pixel at the default zoom (44 m of view over 400 rows ≈ 11 cm),
+// so details are drawn as deliberate 1-pixel marks instead of filtered noise.
+function pixCanvas(w, h, draw) {
+  const [c, g] = canvas(w, h); g.imageSmoothingEnabled = false;
+  let sd = 1234; const pr = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  const P = (x, y, ww, hh, col) => { g.fillStyle = col; g.fillRect(x, y, ww, hh); };
+  draw(P, pr, g);
+  return c;
+}
+function speckle(P, pr, w, h, cols, rate) { for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const r = pr(); if (r < rate) P(x, y, 1, 1, cols[Math.floor((r / rate) * cols.length)]); } }
+const PX = {
+  brick: '#c9a46c', brickD: '#a8834f', brickL: '#dcbc84', brickDeep: '#8a6a40',
+  white: '#f4f0e8', whiteS: '#c8c4d8', glass: '#2e2b5c', glassL: '#5a5af0', glassH: '#9aa4ff', curtain: '#e8d8c0',
+  navy: '#1d1a3a', slate: '#56547a', slateD: '#3e3a5e', slateL: '#6a6888',
+};
+function pixelArchWindow(P, cx, top, h, curtains) {
+  P(cx - 6, top - 1, 12, h + 4, PX.white); P(cx - 5, top - 2, 10, 1, PX.white); P(cx - 3, top - 3, 6, 1, PX.white);
+  P(cx - 1, top - 3, 2, 2, '#e0dcd0');
+  P(cx - 4, top + 1, 8, h, PX.glass); P(cx - 3, top, 6, 1, PX.glass);
+  for (let k = 0; k < 4; k++) P(cx - 3 + k, top + 2 + k * 2, 1, 2, PX.glassL);
+  P(cx + 2, top + 2, 1, 1, PX.glassH);
+  if (curtains) { P(cx - 4, top + 1, 2, h, PX.curtain); P(cx + 2, top + 1, 2, h, PX.curtain); }
+  P(cx, top, 1, h + 1, PX.white); P(cx - 4, top + Math.floor(h / 2), 8, 1, PX.white);
+  P(cx - 7, top + h + 2, 14, 1, PX.white); P(cx - 7, top + h + 3, 14, 1, PX.brickDeep);
+}
+function makePixelKit() {
+  const T = {};
+  const brickBase = (P, pr, w, h) => { P(0, 0, w, h, PX.brick); speckle(P, pr, w, h, [PX.brickD, PX.brickD, PX.brickL], 0.07); };
+  T.ital_upper = pixCanvas(64, 32, (P, pr) => { brickBase(P, pr, 64, 32); pixelArchWindow(P, 16, 6, 17, false); pixelArchWindow(P, 48, 6, 17, true); P(0, 30, 64, 1, PX.white); P(0, 31, 64, 1, PX.brickDeep); });
+  T.ital_top = pixCanvas(64, 32, (P, pr) => {
+    brickBase(P, pr, 64, 32);
+    P(0, 0, 64, 2, '#3e3a30'); for (let x = 1; x < 64; x += 4) P(x, 2, 2, 2, PX.brickL); P(0, 4, 64, 1, PX.brickDeep);
+    pixelArchWindow(P, 16, 10, 14, true); pixelArchWindow(P, 48, 10, 14, false);
+  });
+  const ground = (door) => pixCanvas(64, 32, (P, pr) => {
+    brickBase(P, pr, 64, 32);
+    // door bay: stucco architrave, fanlight, panelled door, brass
+    P(9, 2, 14, 30, PX.white); P(10, 1, 12, 1, PX.white);
+    P(11, 4, 10, 4, PX.glass); P(16, 4, 1, 4, PX.white); P(12, 5, 2, 1, PX.glassL);
+    P(11, 9, 10, 23, door);
+    const sh = 'rgba(0,0,0,.28)', hi = 'rgba(255,255,255,.18)';
+    for (const [x, y, hh] of [[12, 11, 8], [17, 11, 8], [12, 21, 9], [17, 21, 9]]) { P(x, y, 3, hh, sh); P(x, y, 3, 1, hi); }
+    P(19, 20, 1, 1, '#f0c840'); P(14, 19, 4, 1, '#f0c840');
+    // window bay: herringbone tympanum in a brick arch over a tripartite sash
+    for (let y = 4; y < 11; y++) for (let x = 32; x < 62; x++) {
+      const dx = (x - 46.5) / 15.5, dy = (11 - y) / 7; if (dx * dx + dy * dy > 1) continue;
+      P(x, y, 1, 1, (x + y) % 4 < 2 ? '#8a6a48' : '#c49a68');
+    }
+    for (let x = 31; x < 63; x++) { const dx = (x - 46.5) / 16; const y = Math.round(11 - 8 * Math.sqrt(Math.max(0, 1 - dx * dx))); P(x, y, 1, 1, PX.brickDeep); }
+    P(31, 11, 32, 17, PX.white); P(33, 13, 28, 13, PX.glass);
+    for (let k = 0; k < 6; k++) P(35 + k * 4, 14 + k, 1, 2, PX.glassL);
+    P(33, 13, 3, 13, PX.curtain); P(58, 13, 3, 13, PX.curtain);
+    P(42, 13, 1, 13, PX.white); P(52, 13, 1, 13, PX.white); P(33, 19, 28, 1, PX.white);
+    P(30, 28, 34, 1, PX.white); P(30, 29, 34, 1, PX.brickDeep);
+  });
+  ['#1f6a4e', '#2a3a7a', '#1d1a3a', '#9a1a2a', '#3a6ad8'].forEach((c, i) => { T['ital_ground_' + i] = ground(c); });
+  T.basement = pixCanvas(64, 32, (P, pr) => {
+    P(0, 0, 64, 32, '#e8e4f0'); speckle(P, pr, 64, 32, ['#d4d0e4', '#f4f0ff'], 0.05);
+    for (const x of [10, 40]) { P(x - 1, 4, 16, 22, PX.white); P(x, 5, 14, 20, PX.glass); P(x, 5, 14, 7, PX.curtain); P(x + 7, 5, 1, 20, PX.white); P(x, 14, 14, 1, PX.white); P(x - 2, 26, 18, 1, PX.whiteS); }
+    P(0, 30, 64, 2, PX.whiteS);
+  });
+  T.slate = pixCanvas(32, 32, (P, pr) => {
+    P(0, 0, 32, 32, PX.slate);
+    for (let y = 0; y < 32; y += 4) { P(0, y + 3, 32, 1, PX.slateD); for (let x = (y / 4) % 2 ? 0 : 3; x < 32; x += 6) P(x, y, 1, 3, PX.slateD); }
+    speckle(P, pr, 32, 32, [PX.slateL], 0.04);
+  });
+  T.slabs = pixCanvas(16, 16, (P, pr) => { P(0, 0, 16, 16, '#ece8f4'); P(0, 0, 16, 1, '#b8b4cc'); P(0, 8, 16, 1, '#b8b4cc'); P(0, 0, 1, 8, '#b8b4cc'); P(8, 8, 1, 8, '#b8b4cc'); speckle(P, pr, 16, 16, ['#d8d4e8'], 0.06); });
+  T.noise = pixCanvas(32, 32, (P, pr) => { P(0, 0, 32, 32, '#f2f2f6'); speckle(P, pr, 32, 32, ['#d6d4e0', '#ffffff', '#c8c6d4'], 0.08); });
+  T.grass = pixCanvas(32, 32, (P, pr) => { P(0, 0, 32, 32, '#8cc060'); speckle(P, pr, 32, 32, ['#6aa048', '#a8d878', '#5a9040'], 0.1); });
+  T.plain = pixCanvas(64, 32, (P, pr) => brickBase(P, pr, 64, 32));
+  T.flat = pixCanvas(32, 32, (P, pr) => { P(0, 0, 32, 32, '#e4e2ec'); speckle(P, pr, 32, 32, ['#c8c6d4', '#f4f4f8'], 0.06); });
+  T.dormer = pixCanvas(32, 16, (P) => { P(0, 0, 32, 16, PX.white); for (const x of [3, 18]) { P(x, 2, 11, 12, PX.glass); P(x + 5, 2, 1, 12, PX.white); P(x, 7, 11, 1, PX.white); P(x + 1, 3, 2, 1, PX.glassL); } });
+  return T;
+}
+// Swap the images inside existing textures so every material that uses them updates in place.
+function applyPixelKit(K) {
+  const T = makePixelKit();
+  for (const [k, c] of Object.entries(T)) {
+    const t = K[k]; if (!t) continue;
+    t.image = c; t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.anisotropy = 1; t.needsUpdate = true;
+  }
+}
+// Cel shading: three hard bands, like Jet Set Radio's flat-lit surfaces.
+const TOON_RAMP = (() => { const t = new THREE.DataTexture(new Uint8Array([70, 160, 255]), 3, 1, THREE.RedFormat); t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; return t; })();
+const toonCache = new Map();
+function toonify(root) {
+  root.traverse((o) => {
+    if (!o.isMesh || !o.material || !o.material.isMeshLambertMaterial) return;
+    const m = o.material;
+    let t = toonCache.get(m);
+    if (!t) {
+      t = new THREE.MeshToonMaterial({ color: m.color, map: m.map, vertexColors: m.vertexColors, side: m.side, transparent: m.transparent, opacity: m.opacity, alphaTest: m.alphaTest, depthWrite: m.depthWrite, gradientMap: TOON_RAMP });
+      toonCache.set(m, t);
+    }
+    o.material = t;
+  });
+}
+
 // ---------- characters ----------
 const charGeo = {
   torso: new THREE.BoxGeometry(0.54, 0.66, 0.32),
@@ -1049,7 +1151,7 @@ const charGeo = {
   shoe: new THREE.BoxGeometry(0.2, 0.11, 0.3),
 };
 const matCache = new Map();
-const lam = (hex) => { if (!matCache.has(hex)) matCache.set(hex, new THREE.MeshLambertMaterial({ color: hex })); return matCache.get(hex); };
+const lam = (hex) => { if (!matCache.has(hex)) matCache.set(hex, new THREE.MeshToonMaterial({ color: hex, gradientMap: TOON_RAMP })); return matCache.get(hex); };
 // Rig: hips → torso, head, legs (hip → thigh, knee → shin, shoe), arms (shoulder → upper, elbow → forearm, hand)
 function makeChar(p) {
   const root = new THREE.Group();
@@ -1117,22 +1219,24 @@ const pick = (a) => a[Math.floor(rnd() * a.length)];
 
 // ---------- main ----------
 const container = $('game');
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', logarithmicDepthBuffer: true });
+const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 container.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 const SKY = new THREE.Color(0xb4b8ee);
 scene.background = SKY;
-scene.fog = new THREE.Fog(SKY, 140, 620);
-const camera = new THREE.PerspectiveCamera(55, 1, 0.4, 1600); window.__cam = camera;
+scene.fog = null;
+// Fixed three-quarter orthographic camera: four headings, a few zoom steps, pixel-snapped.
+const ORTHO = { zooms: [22, 33, 44, 66, 88], zi: innerWidth < innerHeight ? 1 : 2, pitch: 0.64, dist: 220 };
+const camera = new THREE.OrthographicCamera(-20, 20, 22, -22, 1, 700); window.__cam = camera;
 const sky = new THREE.Mesh(new THREE.SphereGeometry(1400, 24, 12), new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, fog: false,
   uniforms: { top: { value: new THREE.Color(0x2f30c0) }, mid: { value: new THREE.Color(0x6f78f0) }, bottom: { value: new THREE.Color(0xc4c8f4) } },
   vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
   fragmentShader: 'uniform vec3 top; uniform vec3 mid; uniform vec3 bottom; varying vec3 vP; void main(){ float h = vP.y; vec3 c = h > 0.0 ? mix(mid, top, pow(clamp(h*1.6,0.0,1.0),0.7)) : bottom; float n = sin(vP.x*11.0+sin(vP.z*6.0)*2.0)*sin(vP.z*13.0+vP.x*3.0); float cl = smoothstep(0.35,0.55, n) * smoothstep(0.04,0.18,h) * (1.0 - smoothstep(0.35,0.6,h)) * 0.95; gl_FragColor = vec4(mix(c, vec3(1.0), cl), 1.0); }',
 }));
-sky.renderOrder = -1; scene.add(sky);
+sky.renderOrder = -1;
 scene.add(new THREE.HemisphereLight(0xd4d8ff, 0x8a7aa8, 0.78));
 const sun = new THREE.DirectionalLight(0xfff0d4, 0.85);
 sun.castShadow = true;
@@ -1161,7 +1265,7 @@ const post = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMater
   fragmentShader: `
     uniform sampler2D tColor; uniform sampler2D tDepth; uniform vec2 res; uniform float levels; uniform float dither; uniform float logFar; uniform float outline; uniform float mode; uniform vec3 pal[48];
     varying vec2 vUv;
-    float lin(vec2 uv){ return exp2(texture2D(tDepth, uv).r * logFar) - 1.0; }
+    float lin(vec2 uv){ return 1.0 + texture2D(tDepth, uv).r * 699.0; } // orthographic depth is linear
     float b2(vec2 a){ a = floor(a); return fract(dot(a, vec2(0.5, a.y * 0.75))); }
     float bayer4(vec2 a){ return b2(0.5 * a) * 0.25 + b2(a); }
     vec3 nearestPal(vec3 c){
@@ -1174,14 +1278,13 @@ const post = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMater
       vec3 c = texture2D(tColor, vUv).rgb;
       float d = lin(vUv);
       float dn = max(max(lin(vUv + vec2(px.x, 0.0)), lin(vUv - vec2(px.x, 0.0))), max(lin(vUv + vec2(0.0, px.y)), lin(vUv - vec2(0.0, px.y))));
-      float edge = outline * step(0.12, (dn - d) / max(d, 1.0)) * (1.0 - smoothstep(120.0, 260.0, d));
+      float edge = outline * step(0.45, dn - d);
       float l = dot(c, vec3(0.299, 0.587, 0.114));
       if (mode > 0.5) {
         // creases from the second derivative of inverse depth, plus silhouettes
-        float i0 = 1.0 / max(d, 0.1);
-        float il = 1.0 / max(lin(vUv - vec2(px.x, 0.0)), 0.1), ir = 1.0 / max(lin(vUv + vec2(px.x, 0.0)), 0.1);
-        float iu = 1.0 / max(lin(vUv + vec2(0.0, px.y)), 0.1), idn = 1.0 / max(lin(vUv - vec2(0.0, px.y)), 0.1);
-        float crease = step(0.06, (abs(il + ir - 2.0 * i0) + abs(iu + idn - 2.0 * i0)) / i0) * (1.0 - smoothstep(40.0, 110.0, d));
+        // depth is linear in screen space on flat faces, so its second derivative marks creases
+        float dl = lin(vUv - vec2(px.x, 0.0)), dr = lin(vUv + vec2(px.x, 0.0)), du = lin(vUv + vec2(0.0, px.y)), dd = lin(vUv - vec2(0.0, px.y));
+        float crease = step(0.09, abs(dl + dr - 2.0 * d) + abs(du + dd - 2.0 * d));
         float e2 = max(edge, crease * 0.85);
         // punchy saturation, cool violet shadows, warm lights
         // high-key grade: lift everything, tint shadows violet rather than crushing them
@@ -1209,6 +1312,13 @@ const post = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMater
     }`,
 }));
 const postScene = new THREE.Scene(); postScene.add(post);
+const XRAY = new THREE.MeshBasicMaterial({ color: 0xc87ac8, depthFunc: THREE.GreaterDepth, depthWrite: false });
+renderer.shadowMap.autoUpdate = false;
+function setOrtho(aspect) {
+  const H = ORTHO.zooms[ORTHO.zi];
+  Object.assign(camera, { top: H / 2, bottom: -H / 2, left: -H * aspect / 2, right: H * aspect / 2 });
+  camera.updateProjectionMatrix();
+}
 function resize() {
   const w = container.clientWidth || innerWidth, h = container.clientHeight || innerHeight, L = LOOKS[lookIx];
   if (L.rows) {
@@ -1218,7 +1328,7 @@ function resize() {
     rt.setSize(bw, bh); const U = post.material.uniforms; U.res.value.set(bw, bh); U.mode.value = L.mode; if (L.levels) { U.levels.value = L.levels; U.dither.value = L.dither; }
   } else { renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); renderer.setSize(w, h, false); }
   renderer.domElement.style.imageRendering = L.rows ? 'pixelated' : 'auto';
-  camera.aspect = w / h; camera.updateProjectionMatrix();
+  setOrtho(w / h);
   const btn = $('lookBtn'); if (btn) btn.textContent = 'Look: ' + L.name;
 }
 $('lookBtn').addEventListener('click', () => { lookIx = (lookIx + 1) % LOOKS.length; store.set('look', lookIx); resize(); });
@@ -1226,7 +1336,7 @@ addEventListener('resize', resize); resize();
 
 let world = null;
 const player = { x: 0, z: 0, yaw: 0, face: 0, speed: 0, mesh: null, down: 0, vx: 0, vz: 0 };
-const cam = { yaw: 0.6, pitch: 0.42, dist: 9, x: 0, y: 5, z: 0 };
+const cam = { yaw: Math.PI / 4, yawTarget: Math.PI / 4, pitch: 0.42, dist: 9, x: 0, y: 5, z: 0 };
 
 function build(D) {
   ORIGIN = D.origin;
@@ -1441,6 +1551,7 @@ addEventListener('keydown', (e) => {
   fb.addEventListener('pointerdown', (e) => { e.preventDefault(); try { fb.setPointerCapture(e.pointerId); } catch {} fireHeld = true; attack(); });
   for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) fb.addEventListener(ev, () => { fireHeld = false; });
   $('weaponBtn').addEventListener('click', () => setWeapon(combat.weapon + 1));
+  $('rotL').addEventListener('click', () => rotateView(1)); $('rotR').addEventListener('click', () => rotateView(-1));
   $('retry').addEventListener('click', () => resetCombat());
 }
 addEventListener('keydown', (e) => { if (e.target.closest && e.target.closest('button') && (e.key === ' ' || e.key === 'Enter')) return; keys.add(e.key.toLowerCase()); });
@@ -1472,10 +1583,11 @@ el.addEventListener('pointermove', (e) => {
   const l = looks.get(e.pointerId); if (!l) return;
   if (looks.size === 2) {
     l.x = e.clientX; l.y = e.clientY; const [a, b] = [...looks.values()];
-    const d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch0 > 0) cam.dist = clamp(dist0 * pinch0 / d, 3.5, 60);
+    const d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch0 > 0 && Math.abs(d - pinch0) > 60) { zoomView(d < pinch0 ? 1 : -1); pinch0 = d; }
     return;
   }
-  cam.yaw -= (e.clientX - l.x) * 0.006; cam.pitch = clamp(cam.pitch + (e.clientY - l.y) * 0.004, 0.08, 1.35);
+  l.sx = l.sx ?? l.x;
+  if (Math.abs(e.clientX - l.sx) > 70) { rotateView(e.clientX > l.sx ? -1 : 1); l.sx = e.clientX; }
   l.x = e.clientX; l.y = e.clientY;
 });
 const endPtr = (e) => {
@@ -1484,11 +1596,24 @@ const endPtr = (e) => {
   looks.delete(e.pointerId); if (looks.size < 2) pinch0 = 0;
 };
 el.addEventListener('pointerup', endPtr); el.addEventListener('pointercancel', endPtr);
-el.addEventListener('wheel', (e) => { e.preventDefault(); cam.dist = clamp(cam.dist * Math.exp(e.deltaY * 0.0012), 3.5, 60); }, { passive: false });
+let wheelT = 0;
+el.addEventListener('wheel', (e) => { e.preventDefault(); const t = performance.now(); if (t - wheelT > 180) { wheelT = t; zoomView(e.deltaY > 0 ? 1 : -1); } }, { passive: false });
+function rotateView(dir) { cam.yawTarget += dir * Math.PI / 2; }
+function zoomView(dir) { ORTHO.zi = clamp(ORTHO.zi + dir, 0, ORTHO.zooms.length - 1); resize(); }
+addEventListener('keydown', (e) => { const k = e.key.toLowerCase(); if (k === 'q') rotateView(1); if (k === 'e') rotateView(-1); if (k === '-' || k === '_') zoomView(1); if (k === '=' || k === '+') zoomView(-1); });
 el.addEventListener('contextmenu', (e) => e.preventDefault());
 
 // ---------- movement & collision ----------
 const RADIUS = 0.38;
+function moveSolid(W, x, z, dx, dz) {
+  const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.15));
+  for (let i = 0; i < n; i++) {
+    const [nx, nz] = collide(W, x + dx / n, z + dz / n);
+    if (W.insideBuilding(nx, nz)) break;
+    x = nx; z = nz;
+  }
+  return [x, z];
+}
 function collide(W, x, z) {
   for (let pass = 0; pass < 3; pass++) {
     let moved = false;
@@ -1728,7 +1853,7 @@ function resolveContacts(dt) {
     const fx = Math.sin(mv.heading), fz = Math.cos(mv.heading);
     player.x = o.x + nlx * fz + nlz * fx; player.z = o.z - nlx * fx + nlz * fz;
   }
-  [player.x, player.z] = collide(world, player.x, player.z);
+  const [cx2, cz2] = collide(world, player.x, player.z); if (!world.insideBuilding(cx2, cz2)) { player.x = cx2; player.z = cz2; }
 }
 function knockDown(mv) {
   player.down = 2.4; player.speed = 0;
@@ -1759,7 +1884,8 @@ PHYS.broadphase = new CANNON.NaiveBroadphase();
 PHYS.solver.iterations = 6;
 PHYS.allowSleep = true;
 {
-  const ground = new CANNON.Body({ mass: 0, shape: new CANNON.Plane() });
+  // cannon 0.6's default collision mask is group 1 only; the ground and walls must also accept ragdolls (group 2)
+  const ground = new CANNON.Body({ mass: 0, shape: new CANNON.Plane(), collisionFilterMask: 3 });
   ground.quaternion.setFromAxisAngle(new CANNON.Vec3(1, 0, 0), -Math.PI / 2);
   PHYS.addBody(ground);
 }
@@ -1955,9 +2081,10 @@ function hurt(dmg, from) {
     combat.state = 'dead'; player.down = 1e9;
     if (!player.rag) player.rag = ragdollify(player.mesh, [0, 1.5, 0], true);
     const nicked = from === 'police';
-    $('deadTitle').textContent = nicked ? 'Nicked' : 'Overrun';
+    $('deadTitle').textContent = nicked ? 'Nicked' : 'Knocked out';
+    if (nicked && wanted.runT > wanted.best) { wanted.best = wanted.runT; store.set('bestRun', wanted.best); }
     if (combat.wave > combat.best) { combat.best = combat.wave; store.set('bestWave', combat.best); }
-    if (nicked) $('deadText').textContent = `The Met caught up with you on ${streetAt(world, player.x, player.z) || 'the streets of SE5'}. Wanted level: ${'★'.repeat(wanted.stars)}. Leave the locals alone.`; else $('deadText').textContent = `You held ${streetAt(world, player.x, player.z) || 'Camberwell'} until wave ${combat.wave}, with ${combat.kills} alien${combat.kills === 1 ? '' : 's'} down. Best: wave ${combat.best}.`;
+    if (nicked) $('deadText').textContent = `The Met caught up with you on ${streetAt(world, player.x, player.z) || 'the streets of SE5'} after ${fmtT(wanted.runT)} on the run, at ${'★'.repeat(Math.max(1, wanted.maxStars))}. Best run: ${fmtT(Math.max(wanted.best, wanted.runT))}.`; else $('deadText').textContent = `You held ${streetAt(world, player.x, player.z) || 'Camberwell'} until wave ${combat.wave}, with ${combat.kills} alien${combat.kills === 1 ? '' : 's'} down. Best: wave ${combat.best}.`;
     $('dead').hidden = false;
   }
 }
@@ -1965,7 +2092,7 @@ function resetCombat() {
   for (const al of combat.aliens) scene.remove(al.mesh);
   combat.aliens = []; combat.hp = combat.maxHp; combat.wave = 0; combat.kills = 0; combat.state = 'calm'; combat.calm = 4; combat.spawnLeft = 0;
   if (ufo) ufo.visible = false;
-  for (const of of police) scene.remove(of.mesh); police.length = 0; wanted.heat = 0; wanted.stars = 0; drawStars();
+  for (const of of police) scene.remove(of.mesh); police.length = 0; wanted.heat = 0; wanted.stars = 0; wanted.runT = 0; wanted.maxStars = 0; drawStars();
   if (player.rag) { [player.x, player.z] = unragdoll(player.rag); player.rag = null; [player.x, player.z] = freeSpot(player.x, player.z); }
   player.down = 0; $('dead').hidden = true;
 }
@@ -1974,8 +2101,7 @@ function combatTick(dt) {
   if (combat.held) attack();
   if (combat.state !== 'dead' && combat.hurtT <= 0 && combat.hp < combat.maxHp) combat.hp = Math.min(combat.maxHp, combat.hp + 5 * dt);
   // waves
-  if (combat.state === 'calm') { combat.calm -= dt; if (combat.calm <= 0) startWave(); }
-  if (ufo.visible) {
+  if (ufo && ufo.visible) {
     const [tx, tz] = ufo.userData.target, leaving = ufo.userData.leaving;
     const gx = leaving ? tx - 120 : tx, gy = leaving ? 90 : 22, gz = leaving ? tz + 90 : tz;
     // fly in at a steady 35 m/s, easing over the last few metres
@@ -2024,12 +2150,14 @@ function combatTick(dt) {
   else if (!WEAPONS[combat.weapon].melee && (combat.held || combat.swing > 0 || nearestTarget(25, 1.2))) { arm.rotation.x = -1.5; pu.elbows[1].rotation.x = 0; }
   stepShots(dt);
 }
+const fmtT = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 function updateCombatHud() {
   const hpPct = combat.hp / combat.maxHp;
   $('hpFill').style.width = (hpPct * 100).toFixed(1) + '%';
   $('hpFill').classList.toggle('low', hpPct < 0.3);
-  $('waveText').textContent = combat.state === 'calm' ? (combat.wave ? `Wave ${combat.wave + 1} in ${Math.max(0, Math.ceil(combat.calm))}s` : `First saucer in ${Math.max(0, Math.ceil(combat.calm))}s`) : combat.state === 'wave' ? `Wave ${combat.wave} · ${combat.aliens.length + combat.spawnLeft} left` : 'Overrun';
-  $('kills').textContent = combat.kills;
+  const seen = police.some((of) => Math.hypot(of.x - player.x, of.z - player.z) < 35);
+  $('waveText').textContent = combat.state === 'dead' ? 'Nicked' : wanted.stars === 0 ? 'Clean record' : seen ? `Police on you · ${fmtT(wanted.runT)}` : wanted.calm < 8 ? `Lose them… ${Math.ceil(8 - wanted.calm)}` : 'Lying low';
+  $('kills').textContent = fmtT(wanted.best);
 }
 
 // ---------- ragdolls: six rigid bodies (torso, head, arms, legs) pinned at the joints ----------
@@ -2069,10 +2197,24 @@ function ragdollify(ch, vel, keep = false) {
   for (const pt of parts) scene.attach(pt.obj);
   const rd = { ch, parts, cons, age: 0, keep };
   ragdolls.push(rd);
-  // keep the cost bounded: drop the oldest NPC ragdoll beyond 12
+  // bodies stay where they fall; only the oldest far-away ones are cleared once there are a lot
   const npc = ragdolls.filter((r) => !r.keep);
-  if (npc.length > 12) removeRagdoll(npc[0]);
+  if (npc.length > 40) { const far = npc.find((r) => { const t = r.parts[0].body.position; return Math.hypot(t.x - player.x, t.z - player.z) > 80; }); removeRagdoll(far || npc[0]); }
+  addStaticWalls(parts[0].body.position.x, parts[0].body.position.z);
   return rd;
+}
+// Static wall boxes for the physics world, created around wherever bodies start to fall.
+const staticWalls = new Set();
+function addStaticWalls(x, z) {
+  for (let gx = -1; gx <= 1; gx++) for (let gz = -1; gz <= 1; gz++) for (const sg of world.wallGrid.near(x + gx * 16, z + gz * 16)) {
+    const [ax, az, bx, bz, h] = sg, len = Math.hypot(bx - ax, bz - az);
+    if (len < 0.3 || staticWalls.has(sg)) continue;
+    staticWalls.add(sg);
+    const hh = h || 1.5, body = new CANNON.Body({ mass: 0, shape: new CANNON.Box(new CANNON.Vec3(len / 2, hh / 2, 0.15)), collisionFilterMask: 3 });
+    body.position.set((ax + bx) / 2, hh / 2, (az + bz) / 2);
+    body.quaternion.setFromAxisAngle(new CANNON.Vec3(0, 1, 0), Math.atan2(-(bz - az), bx - ax));
+    PHYS.addBody(body);
+  }
 }
 function freeRagdollPhysics(rd) { for (const c of rd.cons) PHYS.removeConstraint(c); for (const p of rd.parts) PHYS.removeBody(p.body); rd.cons = []; }
 function removeRagdoll(rd) {
@@ -2096,15 +2238,14 @@ function stepRagdolls(dt) {
       _wq.set(b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w);
       _wp.copy(p.off).applyQuaternion(_wq);
       p.obj.quaternion.copy(_wq);
-      p.obj.position.set(b.position.x - _wp.x, b.position.y - _wp.y - (rd.keep ? 0 : Math.max(0, rd.age - 9) * 0.4), b.position.z - _wp.z);
+      p.obj.position.set(b.position.x - _wp.x, b.position.y - _wp.y, b.position.z - _wp.z);
     }
-    if (!rd.keep && rd.age > 11) removeRagdoll(rd);
   }
 }
 function ragdollHit(rd, dx, dz, k) { for (const p of rd.parts) { p.body.wakeUp(); p.body.velocity.x += dx * k; p.body.velocity.z += dz * k; p.body.velocity.y += k * 0.3; } }
 
 // ---------- civilians can be hit; doing it brings the Met ----------
-const wanted = { heat: 0, stars: 0, calm: 0, spawnT: 0 };
+const wanted = { heat: 0, stars: 0, calm: 0, spawnT: 0, runT: 0, maxStars: 0, best: +(store.get('bestRun') || 0) };
 const STAR_AT = [1, 3, 6, 10, 15];
 function addHeat(n) {
   wanted.heat = Math.min(20, wanted.heat + n); wanted.calm = 0;
@@ -2158,8 +2299,11 @@ function hitOfficer(of, dmg, dx, dz, knock) {
   if (of.hp <= 0) { police.splice(police.indexOf(of), 1); ragdollify(of.mesh, [dx * knock, 2.5, dz * knock]); }
 }
 function policeTick(dt) {
-  wanted.calm += dt;
-  if (wanted.calm > 14 && wanted.heat > 0) { wanted.heat = Math.max(0, wanted.heat - dt * 0.35); const s = STAR_AT.filter((t) => wanted.heat >= t).length; if (s !== wanted.stars) { wanted.stars = s; drawStars(); } }
+  // stars only fade once no officer is within 35 m for 8 seconds
+  if (police.some((of) => Math.hypot(of.x - player.x, of.z - player.z) < 35)) wanted.calm = 0; else wanted.calm += dt;
+  if (wanted.stars > 0 && combat.state !== 'dead') { wanted.runT += dt; wanted.maxStars = Math.max(wanted.maxStars, wanted.stars); }
+  if (wanted.stars === 0 && wanted.runT > 0) { if (wanted.runT > wanted.best) { wanted.best = wanted.runT; store.set('bestRun', wanted.best); toast(`<b>Got away</b>${fmtT(wanted.runT)} on the run. New best.`, 3000); } else toast(`<b>Got away</b>${fmtT(wanted.runT)} on the run.`, 2500); wanted.runT = 0; wanted.maxStars = 0; }
+  if (wanted.calm > 8 && wanted.heat > 0) { wanted.heat = Math.max(0, wanted.heat - dt * 0.6); const s = STAR_AT.filter((t) => wanted.heat >= t).length; if (s !== wanted.stars) { wanted.stars = s; drawStars(); } }
   const want = [0, 1, 2, 4, 6, 8][wanted.stars];
   wanted.spawnT -= dt;
   if (police.length < want && wanted.spawnT <= 0 && combat.state !== 'dead') { spawnOfficer(); wanted.spawnT = 2.5; }
@@ -2177,7 +2321,7 @@ function policeTick(dt) {
       else if (of.atk <= 0 && player.down <= 0) { of.atk = 0.9; of.mesh.userData.arms[1].rotation.x = -2.4; hurt(7 + wanted.stars * 2, 'police'); }
     }
     of.vx = lerp(of.vx, mx, 1 - Math.exp(-dt * 6)); of.vz = lerp(of.vz, mz, 1 - Math.exp(-dt * 6));
-    [of.x, of.z] = collide(world, of.x + of.vx * dt, of.z + of.vz * dt);
+    [of.x, of.z] = moveSolid(world, of.x, of.z, of.vx * dt, of.vz * dt);
     const sp = Math.hypot(of.vx, of.vz);
     if (sp > 0.3) of.face = angLerp(of.face, Math.atan2(of.vx, of.vz), 1 - Math.exp(-dt * 10));
     of.mesh.position.set(of.x, 0, of.z); of.mesh.rotation.y = of.face;
@@ -2288,8 +2432,6 @@ function frame(now) {
   if (keys.has('s') || keys.has('arrowdown')) iy -= 1;
   if (keys.has('a') || keys.has('arrowleft')) ix -= 1;
   if (keys.has('d') || keys.has('arrowright')) ix += 1;
-  if (keys.has('q')) cam.yaw += dt * 1.8;
-  if (keys.has('e')) cam.yaw -= dt * 1.8;
   let m = Math.hypot(ix, iy); if (m > 1) { ix /= m; iy /= m; m = 1; }
   if (!started || player.down > 0) { ix = iy = m = 0; }
   const run = keys.has('shift') || (stick.id !== null && m > 0.85);
@@ -2304,8 +2446,7 @@ function frame(now) {
   } else { player.turn = lerp(player.turn || 0, 0, 1 - Math.exp(-dt * 8));
   }
   if (player.speed > 0.02) {
-    const nx = player.x + Math.sin(player.face) * player.speed * dt, nz = player.z + Math.cos(player.face) * player.speed * dt;
-    [player.x, player.z] = collide(world, nx, nz);
+    [player.x, player.z] = moveSolid(world, player.x, player.z, Math.sin(player.face) * player.speed * dt, Math.cos(player.face) * player.speed * dt);
   }
   if (player.rag) {
     const tb = player.rag.parts[0].body.position; player.x = tb.x; player.z = tb.z;
@@ -2351,32 +2492,23 @@ function frame(now) {
     if (mv.kind === 'dog') animDog(mv.mesh, mv.cur, dt);
   }
   stepDogs(dt);
-  // camera: crane upwards until the line of sight to the player clears the buildings
-  const ox = player.x, oy = 1.4, oz = player.z;
-  const blockedAt = (yaw, pitch, dist) => {
-    const cp = Math.cos(pitch), dx = Math.sin(yaw) * cp * dist, dy = Math.sin(pitch) * dist, dz = Math.cos(yaw) * cp * dist;
-    for (let s = 0.8; s < dist; s += 0.7) {
-      const t = s / dist, px = ox + dx * t, pz = oz + dz * t, py = oy + dy * t, b = world.buildingAt(px, pz);
-      if (b && py < b.h + 0.4) return s;
-      if (s > 2) for (const [tx, tz, sc] of world.treeGrid.near(px, pz)) if (py > 2.4 * sc && py < 7 * sc && Math.hypot(px - tx, pz - tz) < 2.3 * sc) return s;
-    }
-    return -1;
-  };
-  let wantPitch = cam.pitch, wantDist = cam.dist;
-  if (blockedAt(cam.yaw, cam.pitch, cam.dist) >= 0) {
-    let ok = false;
-    for (let p = cam.pitch + 0.12; p <= 1.45; p += 0.12) if (blockedAt(cam.yaw, p, cam.dist) < 0) { wantPitch = p; ok = true; break; }
-    if (!ok) { wantPitch = 1.45; const h = blockedAt(cam.yaw, 1.45, cam.dist); if (h > 0) wantDist = Math.max(1.5, h - 0.5); }
+  // camera: fixed 3/4 view, eased between the four headings, following the player
+  cam.yaw = angLerp(cam.yaw, cam.yawTarget, 1 - Math.exp(-dt * 9));
+  if (Math.abs(((cam.yawTarget - cam.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI) < 0.002) cam.yaw = cam.yawTarget;
+  const kf = 1 - Math.exp(-dt * 7);
+  cam.x = lerp(cam.x, player.x, kf); cam.z = lerp(cam.z, player.z, kf);
+  const cp = Math.cos(ORTHO.pitch), sp = Math.sin(ORTHO.pitch);
+  camera.position.set(cam.x + Math.sin(cam.yaw) * cp * ORTHO.dist, 1.2 + sp * ORTHO.dist, cam.z + Math.cos(cam.yaw) * cp * ORTHO.dist);
+  camera.lookAt(cam.x, 1.2, cam.z);
+  camera.updateMatrixWorld();
+  if (cam.yaw === cam.yawTarget && LOOKS[lookIx].rows) {
+    // snap to whole pixels along the screen axes so nothing shimmers as the view scrolls
+    const ps = ORTHO.zooms[ORTHO.zi] / rt.height;
+    const R = tmpV.setFromMatrixColumn(camera.matrixWorld, 0).clone(), U = tmpV.setFromMatrixColumn(camera.matrixWorld, 1).clone();
+    const pr = camera.position.dot(R), pu = camera.position.dot(U);
+    camera.position.addScaledVector(R, Math.round(pr / ps) * ps - pr).addScaledVector(U, Math.round(pu / ps) * ps - pu);
+    camera.updateMatrixWorld();
   }
-  cam.effPitch = lerp(cam.effPitch ?? cam.pitch, wantPitch, 1 - Math.exp(-dt * 5));
-  cam.effDist = lerp(cam.effDist ?? cam.dist, wantDist, 1 - Math.exp(-dt * (wantDist < (cam.effDist ?? 0) ? 12 : 3)));
-  const cp = Math.cos(cam.effPitch), sp = Math.sin(cam.effPitch);
-  const tx = ox + Math.sin(cam.yaw) * cp * cam.effDist, ty = oy + sp * cam.effDist, tz = oz + Math.cos(cam.yaw) * cp * cam.effDist;
-  const k = 1 - Math.exp(-dt * 12);
-  cam.x = lerp(cam.x, tx, k); cam.y = lerp(cam.y, ty, k); cam.z = lerp(cam.z, tz, k);
-  const cx = cam.x, cy = Math.max(0.6, cam.y), cz = cam.z;
-  camera.position.set(cx, cy, cz); sky.position.copy(camera.position);
-  camera.lookAt(tmpV.set(player.x, 1.3, player.z));
   sun.position.set(player.x + SUN_DIR.x * 150, SUN_DIR.y * 150, player.z + SUN_DIR.z * 150);
   sun.target.position.set(player.x, 0, player.z); sun.target.updateMatrixWorld();
 
@@ -2399,9 +2531,15 @@ function frame(now) {
     if (now > saveT) { saveT = now + 3000; store.set('pos', [player.x, player.z, player.face, cam.yaw]); }
   }
   if (LOOKS[lookIx].rows) {
-    renderer.setRenderTarget(rt); renderer.render(scene, camera);
+    renderer.setRenderTarget(rt); renderer.shadowMap.needsUpdate = true; renderer.render(scene, camera);
+    // x-ray pass: draw the player's silhouette wherever a building hides them
+    // (a colour background force-clears on every render in three r149, so detach it for this pass)
+    const bg = scene.background; scene.background = null;
+    renderer.autoClear = false; scene.overrideMaterial = XRAY; camera.layers.set(1);
+    renderer.render(scene, camera);
+    scene.overrideMaterial = null; camera.layers.set(0); renderer.autoClear = true; scene.background = bg;
     renderer.setRenderTarget(null); renderer.render(postScene, postCam);
-  } else renderer.render(scene, camera);
+  } else { renderer.shadowMap.needsUpdate = true; renderer.render(scene, camera); }
 }
 const escapeHtml = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -2422,6 +2560,7 @@ async function start(saved) {
   try { await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 2500))]); } catch {}
   await new Promise((r) => setTimeout(r, 30));
   world = build(D);
+  applyPixelKit(world.kit);
   console.log('cambers stats', JSON.stringify(world.stats));
   seed = 99;
   // buses carry real Camberwell route numbers; cars share the main roads
@@ -2433,27 +2572,28 @@ async function start(saved) {
   world.roads.filter((r) => r.kind === 0 && ['secondary', 'tertiary'].includes(r.hw) && pathLen(r.P).pop() > 120).slice(0, 10)
     .forEach((r) => addMover(makeCar(pick(CAR_COLS)), r.P, 7 + rnd() * 3, Math.min(1.8, r.w / 4), 'car', { half: [0.92, 2.17] }));
   spawnPeople(world);
-  ufo = makeUfo();
+  toonify(scene);
   buildMini(world);
   buildPlaces();
   player.mesh = makeChar({ top: 0x4a1424, legs: 0x2a3550, skin: 0xe3b48f, hair: 0x2a1a10, shoe: 0xf3e4b9 });
   // cream hood trim — the Camberwell Beauty's border
   const trim = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.1, 0.36), lam(0xf3e4b9)); trim.position.y = 0.72; player.mesh.userData.hips.add(trim);
   scene.add(player.mesh);
+  player.mesh.traverse((o) => o.layers.enable(1));
   player.weapons = makeWeaponModels(player.mesh.userData.hands[1]); setWeapon(1);
   const pos = saved.pos || store.get('pos');
   const [gx, gz] = toXZ(51.47425, -0.09238);
-  if (pos && isFinite(pos[0])) { player.x = pos[0]; player.z = pos[1]; player.face = pos[2] || 0; cam.yaw = pos[3] || cam.yaw; [player.x, player.z] = freeSpot(player.x, player.z); }
+  if (pos && isFinite(pos[0])) { player.x = pos[0]; player.z = pos[1]; player.face = pos[2] || 0; [player.x, player.z] = freeSpot(player.x, player.z); }
   else teleport(gx, gz);
-  cam.x = player.x + 6; cam.z = player.z + 6; cam.y = 6;
-  const btn = $('start'); btn.disabled = false; btn.textContent = combat.best ? `Defend SE5 (best: wave ${combat.best})` : 'Defend SE5';
+  cam.x = player.x; cam.z = player.z; cam.yaw = cam.yawTarget = Math.PI / 4;
+  const btn = $('start'); btn.disabled = false; btn.textContent = 'Hit the streets';
   btn.focus({ preventScroll: true });
 }
 $('start').addEventListener('click', () => {
   $('intro').hidden = true; started = true;
   try { navigator.wakeLock && navigator.wakeLock.request('screen').catch(() => {}); } catch {}
-  $('vitals').hidden = false; combat.calm = 6;
-  toast('<b>Something’s in the sky</b>Get ready. Hold FIRE to attack; tap the weapon to switch.', 3800);
+  $('vitals').hidden = false;
+  toast('<b>Camberwell, SE5</b>Hurt people and the Met will come for you. Children and dogs are off limits.', 3800);
 });
 window.claude?.hot?.snapshot?.(() => ({ pos: [player.x, player.z, player.face, cam.yaw] }));
 requestAnimationFrame(frame);

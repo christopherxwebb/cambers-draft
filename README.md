@@ -1,5 +1,9 @@
 # Cambers
 
+> **Branch `ortho-prototype`:** fixed three-quarter orthographic camera (four headings,
+> pixel-snapped), cel shading, hand-placed pixel textures, no aliens: cause trouble and
+> evade the Met. `main` keeps the free-camera PC-98 version for reference.
+
 A small browser game: wander the real streets of Camberwell (London SE5) as a
 cartoon character. Streets, buildings, parks, trees, bus routes and shop/pub
 names all come from OpenStreetMap.
