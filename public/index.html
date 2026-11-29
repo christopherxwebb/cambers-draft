@@ -200,8 +200,9 @@ function smoothGrid(h, nx, nz, r, passes) {
 }
 async function loadTerrain() {
   try {
-    const [meta, buf] = await Promise.all([fetch('terrain.json').then((r) => r.json()), fetch('terrain.bin').then((r) => r.arrayBuffer())]);
-    const raw = new Int16Array(buf), h = new Float32Array(raw.length);
+    const meta = await fetch('terrain.json').then((r) => r.json());
+    const bin = atob(meta.data), bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const raw = new Int16Array(bytes.buffer), h = new Float32Array(raw.length);
     for (let i = 0; i < raw.length; i++) h[i] = raw[i] * meta.scale;
     smoothGrid(h, meta.nx, meta.nz, 2, 2); // ~10 m smoothing: drops building residue, keeps hills and cuttings
     let min = Infinity; for (const v of h) min = Math.min(min, v);

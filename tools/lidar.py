@@ -2,8 +2,7 @@
 
 Downloads the 1 m LiDAR composite DTM (bare ground) and first-return DSM (with
 roofs and trees) for the map area via the EA WCS service, then writes:
-  public/terrain.bin   Int16 heights in decimetres on a 2 m grid in game coordinates
-  public/terrain.json  grid metadata
+  public/terrain.json  grid metadata plus base64 Int16 heights (decimetres) on a 2 m grid
 and adds measured heights to every building in public/camberwell.json:
   [.., lidarTop (p95 of DSM-DTM inside the footprint), lidarMid (p50)]
 Data: Environment Agency, Open Government Licence v3.
@@ -80,9 +79,11 @@ def main():
     H = sdtm(E, N).reshape(GX.shape)
     E00, N00 = game_to_bng(0, 0); ref = float(sdtm(np.array([E00]), np.array([N00]))[0])
     rel = H - ref
-    np.round(rel * 10).astype('<i2').tofile('public/terrain.bin')
+    import base64
+    data = base64.b64encode(np.round(rel * 10).astype('<i2').tobytes()).decode()
     json.dump({ 'x0': X0, 'z0': Z0, 'step': S, 'nx': len(xs), 'nz': len(zs), 'ref': round(ref, 2), 'scale': 0.1,
-                'source': 'Environment Agency LiDAR Composite DTM/DSM 1m, Open Government Licence v3' }, open('public/terrain.json', 'w'))
+                'source': 'Environment Agency LiDAR Composite DTM/DSM 1m, Open Government Licence v3', 'data': data },
+              open('public/terrain.json', 'w'), separators=(',', ':'))
     print('terrain', rel.shape, 'min', rel.min(), 'max', rel.max(), 'ref AOD', ref)
     # building heights: DSM - DTM sampled on a 1 m lattice inside each footprint
     nb = 0
