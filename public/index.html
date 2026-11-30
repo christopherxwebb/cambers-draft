@@ -61,6 +61,15 @@ button.chip:focus-visible, .sheet button:focus-visible, #start:focus-visible { o
 #fireBtn:active { transform: scale(.94); }
 #shopBtn { position: fixed; z-index: 7; right: max(28px, env(safe-area-inset-right, 0px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 200px); padding: 10px 14px; border-radius: 12px; border: 3px solid var(--cream); background: rgba(74,20,36,.94); color: #fff; font: 700 15px var(--display); }
 #shopList, #cafeList { grid-template-columns: 1fr; }
+#edCross { position: fixed; z-index: 8; left: 50%; top: 50%; width: 28px; height: 28px; margin: -14px 0 0 -14px; pointer-events: none; background: linear-gradient(#5af0ff, #5af0ff) center/2px 100% no-repeat, linear-gradient(#5af0ff, #5af0ff) center/100% 2px no-repeat; filter: drop-shadow(0 0 2px #000); }
+#edPanel { position: fixed; z-index: 9; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom, 0px) + 90px); width: min(94vw, 460px); background: rgba(11,11,30,.92); border: 2px solid #5af0ff; border-radius: 12px; padding: 8px 10px; color: #f4f0ff; font: 600 13px var(--display); display: flex; flex-direction: column; gap: 6px; }
+#edPanel[hidden] { display: none; }
+#edWhat { color: #5af0ff; font-weight: 800; }
+#edActions, .edRow { display: flex; flex-wrap: wrap; gap: 6px; }
+#edPanel button { border: 1px solid rgba(243,228,185,.4); background: rgba(243,228,185,.1); color: #f4f0ff; border-radius: 8px; padding: 6px 10px; font: 700 12px var(--display); cursor: pointer; }
+#edPanel button.primary { background: #5af0ff; color: #0b0b1e; border-color: #5af0ff; }
+#edPanel small { opacity: .7; font-size: 11px; }
+#edText { width: 100%; box-sizing: border-box; font: 12px ui-monospace, monospace; border-radius: 8px; margin-bottom: 8px; }
 #cafeList li { display: flex; gap: 10px; align-items: center; justify-content: space-between; background: rgba(243,228,185,.08); border-radius: 10px; padding: 8px 10px; }
 #cafeList li small { display: block; opacity: .75; font-size: 12px; margin-top: 2px; }
 #cafeList li button { width: auto; min-width: 84px; text-align: center; font-family: Overpass, system-ui, sans-serif; font-weight: 800; }
@@ -181,6 +190,7 @@ button.chip:focus-visible, .sheet button:focus-visible, #start:focus-visible { o
     <div class="row"><span>Weather</span><button type="button" id="weatherBtn">Clear</button></div>
     <div class="row"><span>Time</span><button type="button" id="todBtn">Cycle</button></div>
     <div class="row"><span>Weapons</span><button type="button" id="freeBtn">Shop</button></div>
+    <div class="row"><span>Map editor</span><button type="button" id="editBtn">Open</button></div>
     <p class="note">Children and dogs can never be harmed, whatever the setting.</p>
     <p class="note">Map data © OpenStreetMap contributors (ODbL) · Terrain: Environment Agency LiDAR (OGL)./p>
   </div>
@@ -211,6 +221,19 @@ button.chip:focus-visible, .sheet button:focus-visible, #start:focus-visible { o
 <div id="vn" hidden role="dialog" aria-label="Dialogue">
   <button id="vnSkip" type="button">Skip ›</button>
   <div class="vn-box"><canvas id="vnPortrait" width="48" height="56"></canvas><div class="vn-body"><div id="vnName"></div><div id="vnText" aria-live="polite"></div><div class="vn-hint">Tap to continue</div></div></div>
+<div id="edCross" hidden></div>
+<div id="edPanel" hidden>
+  <div id="edWhat">Nothing selected</div>
+  <div id="edActions"></div>
+  <div class="edRow"><button type="button" id="edSelect" class="primary">Select</button><button type="button" id="edUndo">Undo</button><button type="button" id="edExportBtn">Export</button><button type="button" id="edReload">Reload map</button><button type="button" id="edDone">Done</button></div>
+  <small id="edCount"></small>
+</div>
+<div class="sheet" id="edExport" hidden role="dialog" aria-label="Map edits">
+  <h2>Your map edits</h2>
+  <p>Copy this and send it to Claude to build into the game for everyone.</p>
+  <textarea id="edText" readonly rows="8"></textarea>
+  <button type="button" id="edCopy">Copy</button>
+  <button class="close" id="edCloseExport" type="button">Close</button>
 </div>
 
 <div id="intro">
@@ -1599,6 +1622,7 @@ function build(D) {
   for (const r of roads) if (r.kind === 0 && AVENUES.has(r.name)) walkPath(r.P, 10, (x, z, dx, dz) => {
     for (const s of [-1, 1]) { const off = r.w / 2 + 1.5, tx = x + dz * off * s, tz = z - dx * off * s; if (!W.insideBuilding(tx, tz) && !T.some(([ox, oz]) => Math.abs(ox - tx) < 4 && Math.abs(oz - tz) < 4)) T.push([tx, tz, 'plane']); }
   });
+  treeOverrides(T);
   for (let i = T.length - 1; i >= 0; i--) if (W.onCarriageway(T[i][0], T[i][1], 0.6)) T.splice(i, 1); // no trees in the road
   const trunkG = new THREE.BoxGeometry(0.34, 2.6, 0.34); trunkG.translate(0, 1.3, 0);
   W.treeGrid = new Grid(12);
@@ -1625,10 +1649,11 @@ function build(D) {
     }
     // street trees stand in a square pit of soil in the paving
     if (i < nOSM && nearRoad(x, z, 3.5)) { const h = 0.6; up(pitB, x - h, z - h, x + h, z - h, x + h, z + h, 0.07, SOIL); up(pitB, x - h, z - h, x + h, z + h, x - h, z + h, 0.07, SOIL); }
-    W.wallGrid.addBox(x - 0.4, z - 0.4, x + 0.4, z + 0.4, [x, z, x, z]); // trunk collides
-    W.treeGrid.addBox(x - 3, z - 3, x + 3, z + 3, [x, z, s]);
+    const seg = [x, z, x, z]; W.wallGrid.addBox(x - 0.4, z - 0.4, x + 0.4, z + 0.4, seg); // trunk collides
+    W.treeGrid.addBox(x - 3, z - 3, x + 3, z + 3, [x, z, s, { i, cm, j, seg }]);
   });
   for (const m of [trunks, ...Object.values(crownsBy)]) { m.castShadow = true; m.receiveShadow = true; scene.add(m); }
+  W.treeTrunks = trunks;
   if (pitB.p.length) { const pm = new THREE.Mesh(pitB.geo(), new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2 })); pm.receiveShadow = true; scene.add(pm); }
   // fallen leaves on pavements, roads and grass around each tree
   const LEAVES = Math.min(T.length * 14, 50000);
@@ -3886,7 +3911,8 @@ function roadMarkings(W, roads, flatB, C) {
     if (r.kind !== 0 || r.P.length < 2) return;
     const shop = SHOP_STREETS.has(r.name), h = hashStr(r.name || 'road' + ri);
     // double red on red routes; on main roads a mix by street; residential streets stay free for parking
-    const base = r.hw === 'trunk' || r.hw === 'trunk_link' ? 'dr'
+    const ovl = linesOverrideFor(r);
+    let base = r.hw === 'trunk' || r.hw === 'trunk_link' ? 'dr'
       : ['primary', 'secondary', 'tertiary', 'primary_link', 'secondary_link'].includes(r.hw) ? (shop ? (h < 0.6 ? 'sy' : 'dy') : (h < 0.35 ? 'dy' : h < 0.75 ? 'sy' : '')) : '';
     const cum = pathLen(r.P), L = cum[cum.length - 1];
     for (const side of [-1, 1]) {
@@ -3896,7 +3922,8 @@ function roadMarkings(W, roads, flatB, C) {
         const kx = x + nx * (r.w / 2 + 0.1), kz = z + nz * (r.w / 2 + 0.1);
         // a kerb only where the ground just beyond it isn't tarmac of any other road (side roads, parallel lanes, slip roads)
         const open = W.onCarriageway(x + nx * (r.w / 2 + 0.7), z + nz * (r.w / 2 + 0.7), 0, ri) || W.onCarriageway(kx, kz, -0.6, ri);
-        const type = open ? '' : base === 'dr' ? 'dr' : nearJunction(x, z) < 12 ? 'dy' : base;
+        if (ovl) base = ovl === 'none' ? '' : ovl;
+        const type = open || ovl === 'none' ? '' : base === 'dr' ? 'dr' : nearJunction(x, z) < 12 ? 'dy' : base;
         if (!open) { if (!ck) kerbs.push(ck = []); ck.push([kx, kz]); } else ck = null;
         if (type) { if (!cl || cl.type !== type) { if (cl) cl.push([x, z, nx, nz]); cl = [[x, z, nx, nz]]; cl.type = type; lines.push(cl); } else cl.push([x, z, nx, nz]); } else cl = null;
       }
@@ -5485,6 +5512,107 @@ function edgeTick(dt) {
 }
 LINES.border = ['Not our borough, mate.', 'That’s Lambeth. Not my problem.', 'Turn round, sunshine.', 'Council says no.'];
 
+// =====================================================================================
+// MAP EDITOR: tap-to-fix overrides applied on top of the generated map
+// =====================================================================================
+// Overrides come from public/overrides.json (shipped with the game) plus this device's own edits.
+// Each entry: { kind: 'tree'|'lamp'|'bin'|'stop'|'fence'|'building', op: 'remove', x, z }
+//             { kind: 'lines', x, z, v: 'none'|'sy'|'dy'|'dr' }   road markings on the road through x,z
+//             { kind: 'flatten', x, z, r }                         level the ground in a circle
+//             { kind: 'tree', op: 'add', x, z }                    plant a plane tree
+const OV = { shipped: [], local: (() => { try { return JSON.parse(localStorage.getItem('cambers:overrides')) || []; } catch { return []; } })() };
+const ovAll = () => OV.shipped.concat(OV.local);
+const ovOf = (kind, op) => ovAll().filter((o) => o.kind === kind && (!op || o.op === op));
+async function loadOverrides() { try { const r = await fetch('overrides.json'); if (r.ok) OV.shipped = (await r.json()).edits || []; } catch {} }
+function saveLocalOverrides() { try { localStorage.setItem('cambers:overrides', JSON.stringify(OV.local)); } catch {} }
+// before the map is built: level ground and drop buildings
+function applyOverridesToData(D) {
+  if (TERR) for (const o of ovOf('flatten')) {
+    const { x0, z0, step, nx, nz, h } = TERR, r = o.r || 6, R = r * 1.6;
+    let sum = 0, n = 0;
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const x = x0 + i * step, z = z0 + j * step, d = Math.hypot(x - o.x, z - o.z); if (d < r) { sum += h[j * nx + i]; n++; } }
+    if (!n) continue; const lvl = sum / n;
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const x = x0 + i * step, z = z0 + j * step, d = Math.hypot(x - o.x, z - o.z); if (d < R) { const k = d < r ? 1 : 1 - THREE.MathUtils.smoothstep(d, r, R); h[j * nx + i] = lerp(h[j * nx + i], lvl, k); } }
+  }
+  const gone = ovOf('building', 'remove');
+  if (gone.length) D.buildings = D.buildings.filter((b) => { const P = pts(b[3]); return !gone.some((o) => pointInPoly(o.x, o.z, P)); });
+}
+function linesOverrideFor(r) {
+  for (const o of ovOf('lines')) for (let i = 0; i < r.P.length - 1; i++) if (segDist(o.x, o.z, r.P[i][0], r.P[i][1], r.P[i + 1][0], r.P[i + 1][1]) < r.w / 2 + 1) return o.v;
+  return null;
+}
+function treeOverrides(T) {
+  const gone = ovOf('tree', 'remove');
+  for (let i = T.length - 1; i >= 0; i--) if (gone.some((o) => Math.hypot(o.x - T[i][0], o.z - T[i][1]) < 1.8)) T.splice(i, 1);
+  for (const o of ovOf('tree', 'add')) T.push([o.x, o.z, 'plane']);
+}
+// after the map is built: hide street furniture
+const _Zm = new THREE.Matrix4().makeScale(0, 0, 0);
+function removeProp(p) {
+  if (p.broken) return; p.broken = true;
+  if (p.kind === 'lamp') { p.l.dead = true; if (p.l.seg) p.l.seg.dead = true; for (const im of world.lampMeshes) { im.setMatrixAt(p.i, _Zm); im.instanceMatrix.needsUpdate = true; } if (TOD.bulbs) { TOD.bulbs.setMatrixAt(p.i, _Zm); TOD.bulbs.instanceMatrix.needsUpdate = true; } if (TOD.pools && p.l.pool) { const c = TOD.pools.geometry.attributes.color; for (let k = p.l.pool[0]; k < p.l.pool[1]; k++) c.setXYZ(k, 0, 0, 0); c.needsUpdate = true; } }
+  else if (p.kind === 'bin') { if (p.seg) p.seg.dead = true; world.binMesh.setMatrixAt(p.i, _Zm); world.binMesh.instanceMatrix.needsUpdate = true; }
+  else if (p.kind === 'stop') { p.s.seg.dead = true; p.s.grp.visible = false; }
+  else if (p.kind === 'fence') { const pos = world.railMesh.geometry.attributes.position, x0 = pos.getX(p.i0), y0 = pos.getY(p.i0), z0 = pos.getZ(p.i0); for (let k = p.i0; k < p.i1; k++) pos.setXYZ(k, x0, y0, z0); pos.needsUpdate = true; }
+}
+function removeTreeLive(t) {
+  const ref = t[3]; if (!ref || ref.dead) return; ref.dead = true;
+  world.treeTrunks.setMatrixAt(ref.i, _Zm); world.treeTrunks.instanceMatrix.needsUpdate = true;
+  ref.cm.setMatrixAt(ref.j, _Zm); ref.cm.instanceMatrix.needsUpdate = true; ref.seg.dead = true;
+}
+function applyPropOverrides() {
+  for (const o of ovAll()) if (o.op === 'remove' && ['lamp', 'bin', 'stop', 'fence'].includes(o.kind)) { const p = propsNear(o.x, o.z, 1.5).filter((q) => q.kind === o.kind).sort((a, b) => Math.hypot(a.x - o.x, a.z - o.z) - Math.hypot(b.x - o.x, b.z - o.z))[0]; if (p) removeProp(p); }
+}
+
+// ---------- the editor UI ----------
+const ED = { on: false, pick: null, ring: null, ray: new THREE.Raycaster() };
+function editorToggle(on) {
+  ED.on = on; $('edPanel').hidden = !on; $('edCross').hidden = !on;
+  if (!ED.ring) { ED.ring = new THREE.Mesh(new THREE.TorusGeometry(0.8, 0.07, 6, 24), new THREE.MeshBasicMaterial({ color: 0x5af0ff })); ED.ring.rotation.x = Math.PI / 2; scene.add(ED.ring); }
+  ED.ring.visible = false; ED.pick = null; edRender();
+  if (on) toast('<b>Map editor</b>Aim the crosshair at something and tap Select.', 2600);
+}
+function edSelect() {
+  ED.ray.setFromCamera({ x: 0, y: 0 }, camera);
+  const hits = ED.ray.intersectObjects(scene.children, true).filter((h) => { let o = h.object; while (o) { if (o === player.mesh || o === ED.ring || o === sky || (typeof OBJ !== 'undefined' && o === OBJ.beam)) return false; o = o.parent; } return h.object.visible !== false && !(h.object.material && h.object.material.transparent && h.object.material.opacity < 0.5); });
+  if (!hits.length) { ED.pick = null; edRender(); return; }
+  const P = hits[0].point, x = P.x, z = P.z, gy = G(x, z);
+  let pick = { kind: 'ground', x, z, label: 'Ground' };
+  const prop = propsNear(x, z, 0.8)[0];
+  const tree = world.treeGrid.near(x, z).filter((t) => !(t[3] && t[3].dead) && Math.hypot(t[0] - x, t[1] - z) < 2.2).sort((a, b) => Math.hypot(a[0] - x, a[1] - z) - Math.hypot(b[0] - x, b[1] - z))[0];
+  const bld = world.buildingAt(x, z);
+  if (tree && P.y > gy + 0.4) pick = { kind: 'tree', x: tree[0], z: tree[1], t: tree, label: 'Tree' };
+  else if (prop) pick = { kind: prop.kind, x: prop.x, z: prop.z, p: prop, label: { lamp: 'Lamppost', bin: 'Litter bin', stop: 'Bus stop', fence: 'Railings' }[prop.kind] };
+  else if (bld && P.y > gy + 0.3) pick = { kind: 'building', x, z, label: 'Building' + (bld.name ? ': ' + bld.name : '') };
+  else if (world.onCarriageway(x, z, 0)) pick = { kind: 'road', x, z, label: 'Road: ' + (streetAt(world, x, z) || 'unnamed') };
+  ED.pick = pick; ED.ring.position.set(pick.x, G(pick.x, pick.z) + 0.2, pick.z); ED.ring.visible = true;
+  edRender();
+}
+function edAdd(entry, live, note) {
+  OV.local.push(entry); saveLocalOverrides();
+  if (live) live();
+  toast(`<b>Saved</b>${note || 'Applies next time the map loads.'}`, 1800);
+  ED.pick = null; ED.ring.visible = false; edRender();
+}
+function edRender() {
+  const p = ED.pick, box = $('edActions'); box.innerHTML = '';
+  $('edWhat').textContent = p ? p.label : 'Nothing selected';
+  $('edCount').textContent = `${OV.local.length} edit${OV.local.length === 1 ? '' : 's'} on this device`;
+  const btn = (t, f) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.addEventListener('click', f); box.appendChild(b); };
+  if (!p) return;
+  const X = Math.round(p.x * 10) / 10, Z = Math.round(p.z * 10) / 10;
+  if (p.kind === 'tree') btn('Remove tree', () => edAdd({ kind: 'tree', op: 'remove', x: X, z: Z }, () => removeTreeLive(p.t), 'Tree removed.'));
+  if (['lamp', 'bin', 'stop', 'fence'].includes(p.kind)) btn('Remove ' + p.label.toLowerCase(), () => edAdd({ kind: p.kind, op: 'remove', x: X, z: Z }, () => removeProp(p.p), p.label + ' removed.'));
+  if (p.kind === 'building') btn('Remove building', () => edAdd({ kind: 'building', op: 'remove', x: X, z: Z }));
+  if (p.kind === 'road') for (const [v, t] of [['none', 'No lines'], ['sy', 'Single yellow'], ['dy', 'Double yellow'], ['dr', 'Double red']]) btn(t, () => edAdd({ kind: 'lines', x: X, z: Z, v }));
+  if (p.kind === 'ground' || p.kind === 'road') btn('Flatten here', () => edAdd({ kind: 'flatten', x: X, z: Z, r: 6 }));
+  if (p.kind === 'ground') btn('Plant a tree', () => edAdd({ kind: 'tree', op: 'add', x: X, z: Z }));
+}
+function edExport() {
+  const json = JSON.stringify({ edits: OV.shipped.concat(OV.local) }, null, 1);
+  $('edText').value = json; $('edExport').hidden = false;
+}
+
 async function start(saved) {
   saved = saved || {};
   const status = $('status');
@@ -5501,6 +5629,7 @@ async function start(saved) {
   try { await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 2500))]); } catch {}
   await new Promise((r) => setTimeout(r, 30));
   await loadTerrain();
+  await loadOverrides(); applyOverridesToData(D);
   { // the DIY superstore becomes a fictional hardware shop with a back room
     const p = D.pois.find((q) => q[0] === 'Camberwell Superstore') || D.pois.find((q) => q[1] === 'doityourself') || D.pois.find((q) => q[1] === 'hardware');
     if (p) { p[0] = SHOP.name; p[1] = 'doityourself'; }
@@ -5508,7 +5637,7 @@ async function start(saved) {
   world = build(D);
   buildPhysTerrain();
   buildNightLights(world);
-  buildProps(world);
+  buildProps(world); applyPropOverrides();
   console.log('cambers stats', JSON.stringify(world.stats));
   seed = 99;
   // buses carry real Camberwell route numbers; cars share the main roads
@@ -5540,6 +5669,14 @@ async function start(saved) {
     store.set('pmodel', store.get('pmodel') === 'real' ? 'classic' : 'real'); buildPlayerMesh();
   });
   $('shopBtn').addEventListener('click', () => openShop());
+  $('editBtn').addEventListener('click', () => { setPaused(false); editorToggle(true); });
+  $('edSelect').addEventListener('click', () => edSelect());
+  $('edDone').addEventListener('click', () => editorToggle(false));
+  $('edUndo').addEventListener('click', () => { if (OV.local.length) { OV.local.pop(); saveLocalOverrides(); toast('<b>Undone</b>Reload the map to see it.', 1800); } edRender(); });
+  $('edExportBtn').addEventListener('click', () => edExport());
+  $('edReload').addEventListener('click', () => { try { store.set('pos', [player.x, player.z, player.face, cam.yaw]); } catch {} location.reload(); });
+  $('edCopy').addEventListener('click', () => { const t = $('edText'); navigator.clipboard && navigator.clipboard.writeText(t.value).then(() => toast('<b>Copied</b>Paste it in your chat with Claude.', 1800), () => { t.select(); }); });
+  $('edCloseExport').addEventListener('click', () => { $('edExport').hidden = true; });
   $('cafeBtn').addEventListener('click', () => openCafe()); $('closeCafe').addEventListener('click', () => closeCafe());
   $('todBtn').textContent = TOD_NAMES[TOD.mode]; $('todBtn').addEventListener('click', () => setTOD((TOD.mode + 1) % 3));
   $('freeBtn').textContent = freeWeapons() ? 'All free' : 'Shop';
@@ -5570,6 +5707,6 @@ addEventListener('keydown', (e) => { if (VN.open && (e.key === ' ' || e.key === 
 window.claude?.hot?.snapshot?.(() => ({ pos: [player.x, player.z, player.face, cam.yaw] }));
 requestAnimationFrame(frame);
 window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
-window.__cambers = { EDGE, STORY, STEPS, goStep, VN, vnNext, store, setSlot, CAFES, openCafe, explode, rockets, fireRocket, propList, damageProp, breakProp, TOD, GANGS, gangMembers, hitGang, rep, couriers, hitCourier, knockCourier, wallet, owned, cashDrops, SHOP, openShop, closeShop, spawnCash, buildPlayerMesh, setWeapon, WEAPONS, throwOff, player, cam, get world() { return world; }, G, hitCivilian, copShots, veh, drivables, enterVehicle, exitVehicle, blood, bubbles, combat, wanted, police, ragdolls, spawnAlien, get ufo() { return ufo; }, dogs, physObjs, movers, toXZ, teleport, renderer, scene };
+window.__cambers = { OV, ED, edSelect, edRender, editorToggle, camera, EDGE, STORY, STEPS, goStep, VN, vnNext, store, setSlot, CAFES, openCafe, explode, rockets, fireRocket, propList, damageProp, breakProp, TOD, GANGS, gangMembers, hitGang, rep, couriers, hitCourier, knockCourier, wallet, owned, cashDrops, SHOP, openShop, closeShop, spawnCash, buildPlayerMesh, setWeapon, WEAPONS, throwOff, player, cam, get world() { return world; }, G, hitCivilian, copShots, veh, drivables, enterVehicle, exitVehicle, blood, bubbles, combat, wanted, police, ragdolls, spawnAlien, get ufo() { return ufo; }, dogs, physObjs, movers, toXZ, teleport, renderer, scene };
 })();
 </script>

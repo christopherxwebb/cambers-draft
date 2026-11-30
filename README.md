@@ -61,6 +61,7 @@ names all come from OpenStreetMap.
 Everyone knocked down becomes a six-part ragdoll (cannon.js) that stays where it falls.
 The `ortho-prototype` branch has a fixed three-quarter pixel-art camera version.
 
+<<<<<<< HEAD
 ## Story (branch `chapter-1`)
 
 The title screen has three save slots (progress is per slot; settings are shared), **Continue**
@@ -74,6 +75,16 @@ Chapter 2, *Community Engagement*: Cllr D, Cabinet Member for Regeneration, Plac
 wants the Grove Lane Residents' Association petition against "Camberwell Yards" to disappear.
 Take Philippa's cargo bike (Brenda) and the petition to the recycling point on Camberwell Station
 Road. Camberwell Yards turns out to be Nan's estate.
+=======
+## Map editor
+
+Menu → Map editor. Aim the crosshair and tap Select: trees, lampposts, bins, bus stops and
+railings can be removed on the spot; buildings removed, road lines set (none, single yellow,
+double yellow, double red), ground flattened and trees planted take effect when the map next
+loads (Reload map). Edits are kept on the device; Export shows them as JSON to paste back, and
+shipped edits live in `public/overrides.json` (`{ "edits": [...] }`), applied on top of the
+generated map every time it's built.
+>>>>>>> main
 
 ## Layout
 
