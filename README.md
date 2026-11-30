@@ -61,6 +61,15 @@ names all come from OpenStreetMap.
 Everyone knocked down becomes a six-part ragdoll (cannon.js) that stays where it falls.
 The `ortho-prototype` branch has a fixed three-quarter pixel-art camera version.
 
+## Map editor
+
+Menu → Map editor. Aim the crosshair and tap Select: trees, lampposts, bins, bus stops and
+railings can be removed on the spot; buildings removed, road lines set (none, single yellow,
+double yellow, double red), ground flattened and trees planted take effect when the map next
+loads (Reload map). Edits are kept on the device; Export shows them as JSON to paste back, and
+shipped edits live in `public/overrides.json` (`{ "edits": [...] }`), applied on top of the
+generated map every time it's built.
+
 ## Layout
 
 | Path | What it is |
