@@ -61,6 +61,15 @@ names all come from OpenStreetMap.
 Everyone knocked down becomes a six-part ragdoll (cannon.js) that stays where it falls.
 The `ortho-prototype` branch has a fixed three-quarter pixel-art camera version.
 
+## Story (branch `chapter-1`)
+
+The title screen has three save slots (progress is per slot; settings are shared), **Continue**
+or **Free roam**, and **New story**. Chapter 1, *Last Order*: Frank is back in Camberwell, his
+nan's flat is being "regenerated", and Tony at SE5 DIY Supplies has a job: tail a Munchr rider
+from the Peckham Road vape shops, take the bag, lose the police and Big Puff, and bring it
+back. Visual-novel panels with pixel portraits, an objective line, a marker beam and minimap
+blip, and checkpoints (die and you retry from the last one).
+
 ## Layout
 
 | Path | What it is |

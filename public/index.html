@@ -113,6 +113,30 @@ button.chip:focus-visible, .sheet button:focus-visible, #start:focus-visible { o
 #intro .keys { font-size: 12px; opacity: .75; }
 #start { pointer-events: auto; border: 0; border-radius: 999px; background: var(--cream); color: var(--maroon); font: 800 18px var(--display); padding: 14px 30px; cursor: pointer; box-shadow: 0 8px 24px rgba(0,0,0,.35); }
 #start[disabled] { opacity: .6; cursor: progress; }
+#newStory { pointer-events: auto; border: 2px solid var(--cream); border-radius: 999px; background: transparent; color: var(--cream); font: 700 15px var(--display); padding: 10px 24px; cursor: pointer; }
+#newStory[disabled] { opacity: .4; }
+#newStory.confirm { background: #c8382a; border-color: #c8382a; }
+#slots { pointer-events: auto; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; width: min(100%, 420px); }
+.slot { border: 1px solid rgba(243,228,185,.35); background: rgba(243,228,185,.06); color: var(--cream); border-radius: 10px; padding: 6px 6px; font: 700 12px var(--display); cursor: pointer; display: flex; flex-direction: column; gap: 2px; text-align: center; }
+.slot small { font: 500 10px system-ui, sans-serif; opacity: .75; line-height: 1.25; }
+.slot.on { background: rgba(243,228,185,.22); border-color: var(--cream); }
+#obj { position: fixed; z-index: 6; top: calc(env(safe-area-inset-top, 0px) + 136px); left: max(12px, env(safe-area-inset-left, 0px)); max-width: min(62vw, 300px); background: rgba(20, 16, 36, .78); color: #ffd04a; border-left: 3px solid #ffd04a; padding: 5px 10px; font: 700 12px var(--display); border-radius: 0 8px 8px 0; pointer-events: none; }
+#vn { position: fixed; z-index: 30; inset: auto 0 0 0; padding: 0 max(10px, env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + 12px) max(10px, env(safe-area-inset-left, 0px)); cursor: pointer; }
+#vn .vn-box { display: flex; gap: 12px; align-items: flex-start; background: #0b0b1e; border: 3px double #f3e4b9; box-shadow: 0 0 0 2px #0b0b1e, 0 10px 40px rgba(0,0,0,.6); border-radius: 4px; padding: 12px; min-height: 120px; }
+#vnPortrait { width: 96px; height: 112px; image-rendering: pixelated; border: 2px solid #f3e4b9; flex: none; background: #1d1a3a; }
+#vn .vn-body { flex: 1; min-width: 0; }
+#vnName { display: inline-block; background: #f3e4b9; color: #4a1424; font: 800 13px var(--display); padding: 2px 8px; margin-bottom: 6px; }
+#vnText { color: #f4f0ff; font: 600 15px/1.45 var(--display); min-height: 3em; }
+#vn.narr #vnText { font-style: italic; color: #d8d4ec; }
+#vn .vn-hint { color: #8e8aa8; font: 600 11px var(--display); margin-top: 6px; text-align: right; }
+#vnSkip { position: absolute; right: max(18px, env(safe-area-inset-right, 0px)); top: -34px; border: 1px solid #f3e4b9; background: rgba(11,11,30,.85); color: #f3e4b9; font: 700 12px var(--display); border-radius: 999px; padding: 5px 12px; cursor: pointer; }
+#chapterCard { position: fixed; z-index: 29; inset: 0; display: grid; place-items: center; pointer-events: none; }
+#chapterCard div { text-align: center; background: rgba(11,11,30,.82); border-top: 3px double #f3e4b9; border-bottom: 3px double #f3e4b9; width: 100%; padding: 18px 0; opacity: 0; }
+#chapterCard.show div { animation: chap 2.6s ease both; }
+#chapterCard small { display: block; color: #ffd04a; font: 700 13px var(--display); letter-spacing: .2em; text-transform: uppercase; }
+#chapterCard b { display: block; color: #f4f0ff; font: 800 30px var(--display); margin-top: 4px; }
+@keyframes chap { 0% { opacity: 0; } 15%, 80% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #chapterCard.show div { animation: none; opacity: 1; } }
 #status { font-size: 12px; opacity: .8; min-height: 1em; }
 @media (prefers-reduced-motion: reduce) { #toast, #sign, #near { transition: none; } }
 </style>
@@ -182,12 +206,21 @@ button.chip:focus-visible, .sheet button:focus-visible, #start:focus-visible { o
   <button class="close" id="closeCafe" type="button">Leave</button>
 </div>
 
+<div id="obj" hidden></div>
+<div id="chapterCard" hidden><div><small></small><b></b></div></div>
+<div id="vn" hidden role="dialog" aria-label="Dialogue">
+  <button id="vnSkip" type="button">Skip ›</button>
+  <div class="vn-box"><canvas id="vnPortrait" width="48" height="56"></canvas><div class="vn-body"><div id="vnName"></div><div id="vnText" aria-live="polite"></div><div class="vn-hint">Tap to continue</div></div></div>
+</div>
+
 <div id="intro">
   <div class="card">
     <div class="eyebrow">LONDON SE5</div>
     <h1>Cambers</h1>
     <p>The real streets of Camberwell, built from OpenStreetMap. Keep your nose clean, or cause trouble and try to lose the Met before you’re nicked.</p>
     <button id="start" type="button" disabled>Loading map…</button>
+    <button id="newStory" type="button" disabled>New story</button>
+    <div id="slots" role="group" aria-label="Save slot"></div>
     <div id="status"></div>
     <div class="keys">Phone: drag left side to move, right side to look, FIRE to attack, GET IN near a car or moped.<br>Keyboard: WASD, Shift to run/boost, Space or click to attack, F to switch weapon, V to get in or out. Knocked-out people drop cash: spend it in the back room at SE5 DIY Supplies.</div>
   </div>
@@ -199,10 +232,16 @@ button.chip:focus-visible, .sheet button:focus-visible, #start:focus-visible { o
 (() => {
 'use strict';
 const $ = (id) => document.getElementById(id);
+// Saves: progress lives in one of three slots; settings (look, blood, weather…) are shared.
+let SLOT = (() => { try { return Math.min(3, Math.max(1, +localStorage.getItem('cambers:slot') || 1)); } catch { return 1; } })();
+const SLOT_KEYS = new Set(['wallet', 'owned', 'pos', 'rep', 'bestRun', 'bestWave', 'hour', 'story', 'savedAt']);
 const store = {
-  get(k) { try { return JSON.parse(localStorage.getItem('cambers:' + k)); } catch { return null; } },
-  set(k, v) { try { localStorage.setItem('cambers:' + k, JSON.stringify(v)); } catch {} },
+  key(k) { return SLOT_KEYS.has(k) ? `cambers:s${SLOT}:${k}` : 'cambers:' + k; },
+  get(k) { try { return JSON.parse(localStorage.getItem(this.key(k))); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(this.key(k), JSON.stringify(v)); } catch {} },
 };
+// saves from before slots existed become slot 1
+try { if (!localStorage.getItem('cambers:migrated')) { for (const k of SLOT_KEYS) { const v = localStorage.getItem('cambers:' + k); if (v !== null && localStorage.getItem('cambers:s1:' + k) === null) localStorage.setItem('cambers:s1:' + k, v); } localStorage.setItem('cambers:migrated', '1'); } } catch {}
 
 // ---------- helpers ----------
 let seed = 7;
@@ -1838,6 +1877,7 @@ function drawMini() {
   for (const al of combat.aliens) { const R = 54, tx = (al.x - player.x) * miniScale, tz = (al.z - player.z) * miniScale, d = Math.hypot(tx, tz), k = d > R ? R / d : 1; g.fillRect(tx * k - 3, tz * k - 3, 6, 6); }
   if (ufo && ufo.visible) { const R = 54, tx = (ufo.position.x - player.x) * miniScale, tz = (ufo.position.z - player.z) * miniScale, d = Math.hypot(tx, tz), k = d > R ? R / d : 1; g.fillStyle = '#9dff7a'; g.beginPath(); g.arc(tx * k, tz * k, 6, 0, 7); g.fill(); g.stroke(); }
   for (const mb of gangMembers) { if (!mb.gang.hostile) continue; const R = 54, tx = (mb.x - player.x) * miniScale, tz = (mb.z - player.z) * miniScale, d = Math.hypot(tx, tz), k = d > R ? R / d : 1; g.fillStyle = mb.gang.mini; g.fillRect(tx * k - 2.5, tz * k - 2.5, 5, 5); }
+  drawObjBlip(g);
   g.rotate(-player.face + Math.PI);
   g.fillStyle = '#d3271b'; g.strokeStyle = '#fff'; g.lineWidth = 1.2;
   g.beginPath(); g.moveTo(0, -7); g.lineTo(5, 5); g.lineTo(0, 2.5); g.lineTo(-5, 5); g.closePath(); g.fill(); g.stroke();
@@ -1886,7 +1926,7 @@ function freeSpot(x, z) {
 function teleport(x, z) { [player.x, player.z] = freeSpot(x, z); cam.x = player.x; cam.z = player.z + 10; }
 let paused = false;
 function setPaused(on) {
-  if (!started && on) return;
+  if ((!started || VN.open) && on) return;
   paused = on; $('pause').hidden = !on;
   const wantedNow = wanted.stars > 0;
   $('placesBtn').disabled = wantedNow; $('travelNote').hidden = !wantedNow;
@@ -1894,7 +1934,7 @@ function setPaused(on) {
 }
 $('pauseBtn').addEventListener('click', () => setPaused(true));
 $('resumeBtn').addEventListener('click', () => setPaused(false));
-addEventListener('keydown', (e) => { if (e.key === 'Escape' || e.key.toLowerCase() === 'p') { if (!$('shop').hidden) { closeShop(); return; } if (!$('cafe').hidden) { closeCafe(); return; } if (!$('places').hidden) { $('places').hidden = true; return; } setPaused(!paused); } });
+addEventListener('keydown', (e) => { if (VN.open) return; if (e.key === 'Escape' || e.key.toLowerCase() === 'p') { if (!$('shop').hidden) { closeShop(); return; } if (!$('cafe').hidden) { closeCafe(); return; } if (!$('places').hidden) { $('places').hidden = true; return; } setPaused(!paused); } });
 $('placesBtn').addEventListener('click', () => { if (wanted.stars > 0) return; $('pause').hidden = true; $('places').hidden = false; });
 $('closePlaces').addEventListener('click', () => { $('places').hidden = true; if (paused) $('pause').hidden = false; });
 
@@ -3566,7 +3606,7 @@ function frame(now) {
   resolveContacts(dt);
   const pm = player.mesh;
   if (!player.rag && !veh.active) { pm.position.set(player.x, G(player.x, player.z), player.z); pm.rotation.set(0, player.face, 0); animChar(pm, player.speed, dt, player.turn || 0); }
-  bloodTick(dt); bubbleTick(dt); hitFxTick(dt); weatherTick(dt); cashTick(dt); shopTick(dt); cafeTick(); courierTick(dt); drivableTick(dt); rocketTick(dt); particleTick(dt); todTick(dt); if (started) gangTick(dt);
+  bloodTick(dt); bubbleTick(dt); hitFxTick(dt); weatherTick(dt); cashTick(dt); shopTick(dt); cafeTick(); storyTick(dt); courierTick(dt); drivableTick(dt); rocketTick(dt); particleTick(dt); todTick(dt); if (started) gangTick(dt);
   if (world.beaconGlobes) world.beaconGlobes.visible = Math.floor(now / 500) % 2 === 0;
   // idle: after a few seconds standing still, get the phone out
   player.idleT = player.speed < 0.15 && !veh.active && !player.rag && !combat.held ? (player.idleT || 0) + dt : 0;
@@ -3690,7 +3730,7 @@ function frame(now) {
     { const cb = $('carBtn'), can = veh.active || (started && !player.rag && nearestVehicle()); cb.hidden = !can; if (can) cb.textContent = veh.active ? 'GET OUT' : 'GET IN'; }
     if (now > recycleT) { recycleT = now + 1000; recyclePeople(); }
     if (toastT && now > toastT) { $('toast').classList.remove('show'); toastT = 0; }
-    if (now > saveT) { saveT = now + 3000; store.set('pos', [player.x, player.z, player.face, cam.yaw]); }
+    if (now > saveT && started) { saveT = now + 3000; store.set('pos', [player.x, player.z, player.face, cam.yaw]); store.set('savedAt', Date.now()); }
   }
   renderFrame();
 }
@@ -3934,7 +3974,7 @@ function courierTick(dt) {
   if (couriers.length < 9 && courierRespawn <= 0) { spawnCourier(couriers.filter((c) => c.dealer).length < 4, false); courierRespawn = 6; }
   for (let i = couriers.length - 1; i >= 0; i--) {
     const c = couriers[i], r = c.r, L = r.cum[r.cum.length - 1];
-    if (Math.hypot(c.mesh.position.x - player.x, c.mesh.position.z - player.z) > 320) { if (!placeCourier(c, false)) continue; }
+    if (!c.marked && Math.hypot(c.mesh.position.x - player.x, c.mesh.position.z - player.z) > 320) { if (!placeCourier(c, false)) continue; }
     // dealers pull over by someone on the pavement for a quick handover
     c.dealT -= dt; c.sayT -= dt;
     if (c.dealer && c.dealT <= 0 && c.stop <= 0) {
@@ -4891,6 +4931,338 @@ function openCafe() {
 }
 function closeCafe() { $('cafe').hidden = true; paused = false; }
 
+// =====================================================================================
+// STORY: visual-novel panels, objectives, markers and Chapter 1, "Last Order"
+// =====================================================================================
+
+// ---------- PC-98 style pixel portraits, drawn in code ----------
+const PORTRAITS = {
+  frank: { skin: '#e3b48f', shade: '#b8805e', hair: '#2a1a10', top: '#4a1424', trim: '#f3e4b9', bg: ['#1d1a3a', '#2e2b5c'], stubble: true },
+  tony: { skin: '#d9a47c', shade: '#a8744f', hair: '#8e8aa8', top: '#6b4f3a', trim: '#3e3a30', bg: ['#3e3a30', '#7a3a2e'], bald: true, glasses: true, tache: true },
+  phone: { phone: true, bg: ['#0b0b1e', '#2e2b5c'] },
+};
+function drawPortrait(cv, who) {
+  const p = PORTRAITS[who]; const g = cv.getContext('2d'); const W = cv.width, H = cv.height;
+  g.imageSmoothingEnabled = false; g.clearRect(0, 0, W, H);
+  // background with a 2x2 dither band, the PC-98 way
+  g.fillStyle = p.bg[0]; g.fillRect(0, 0, W, H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (y > H * 0.35 && y < H * 0.7 && (x + y) % 2 === 0) { g.fillStyle = p.bg[1]; g.fillRect(x, y, 1, 1); }
+  const R = (c, x, y, w, h) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+  if (p.phone) {
+    R('#16121c', 12, 6, 24, 44); R('#9cb0e0', 14, 10, 20, 34); R('#f4f0ff', 16, 14, 14, 3); R('#f4f0ff', 16, 19, 10, 3); R('#5a5af0', 16, 26, 12, 6); R('#3e3a30', 21, 46, 6, 2);
+    return;
+  }
+  // shoulders and collar
+  R(p.top, 4, 44, 40, 12); R(p.top, 8, 41, 32, 4);
+  for (let x = 4; x < 44; x++) if (x % 2) R(shade(p.top), x, 52, 1, 4);
+  R(p.trim, 16, 40, 16, 4); R(p.skin, 20, 36, 8, 6); R(p.shade, 20, 40, 8, 1);
+  // face
+  R(p.skin, 14, 12, 20, 26); R(p.skin, 15, 38, 18, 2); R(p.skin, 13, 18, 1, 14); R(p.skin, 34, 18, 1, 14);
+  for (let y = 14; y < 38; y++) if (y % 2) R(p.shade, 31 + (y % 4 === 1 ? 1 : 0), y, 2, 1); // shadow side
+  R(p.shade, 23, 24, 2, 6); R(p.shade, 22, 29, 4, 1);                                     // nose
+  // eyes and brows
+  R('#16121c', 17, 21, 4, 2); R('#16121c', 27, 21, 4, 2); R('#f4f0ff', 18, 21, 1, 1); R('#f4f0ff', 28, 21, 1, 1);
+  R(p.hair === '#8e8aa8' ? '#56547a' : p.hair, 16, 18, 6, 1); R(p.hair === '#8e8aa8' ? '#56547a' : p.hair, 26, 18, 6, 1);
+  // mouth
+  R('#7a3a2e', 20, 33, 8, 1);
+  if (p.tache) { R('#8e8aa8', 18, 31, 12, 2); R('#56547a', 18, 32, 12, 1); }
+  if (p.stubble) for (let y = 30; y < 39; y++) for (let x = 15; x < 33; x++) if ((x + y) % 3 === 0 && (y > 34 || x < 18 || x > 30)) R(p.shade, x, y, 1, 1);
+  if (p.glasses) { g.strokeStyle = '#16121c'; g.lineWidth = 1; g.strokeRect(15.5, 19.5, 7, 5); g.strokeRect(25.5, 19.5, 7, 5); R('#16121c', 22, 21, 4, 1); }
+  // hair
+  if (p.bald) { R(p.hair, 12, 16, 3, 12); R(p.hair, 33, 16, 3, 12); R(p.skin, 15, 9, 18, 4); R('#f4f0ff', 19, 10, 4, 1); }
+  else { R(p.hair, 12, 7, 24, 7); R(p.hair, 12, 13, 3, 10); R(p.hair, 33, 13, 3, 8); R(p.hair, 16, 13, 10, 3); R(p.hair, 26, 13, 4, 2); for (let x = 13; x < 35; x += 3) R('#3e3a30', x, 8, 1, 2); }
+  function shade(hex) { const c = new THREE.Color(hex).multiplyScalar(0.7); return '#' + c.getHexString(); }
+}
+
+// ---------- the dialogue box ----------
+const VN = { open: false, lines: [], i: 0, shown: 0, done: null, timer: 0 };
+const NAMES = { frank: 'Frank', tony: 'Tony', phone: 'Text message', narr: '' };
+function vn(lines, done) {
+  Object.assign(VN, { open: true, lines, i: 0, done });
+  paused = true; keys.clear(); fireHeld = false;
+  $('vn').hidden = false; vnShow();
+}
+function vnShow() {
+  const L = VN.lines[VN.i], who = L.who || 'narr';
+  $('vnName').textContent = NAMES[who] || who; $('vnName').hidden = who === 'narr';
+  const pc = $('vnPortrait'); pc.hidden = who === 'narr'; if (who !== 'narr') drawPortrait(pc, who);
+  $('vn').classList.toggle('narr', who === 'narr');
+  VN.shown = 0; $('vnText').textContent = '';
+  clearInterval(VN.timer);
+  VN.timer = setInterval(() => {
+    VN.shown = Math.min(L.text.length, VN.shown + 2); $('vnText').textContent = L.text.slice(0, VN.shown);
+    if (VN.shown >= L.text.length) clearInterval(VN.timer);
+  }, 28);
+}
+function vnNext() {
+  if (!VN.open) return;
+  const L = VN.lines[VN.i];
+  if (VN.shown < L.text.length) { clearInterval(VN.timer); VN.shown = L.text.length; $('vnText').textContent = L.text; return; }
+  if (++VN.i < VN.lines.length) { vnShow(); return; }
+  vnClose();
+}
+function vnClose() {
+  clearInterval(VN.timer); VN.open = false; $('vn').hidden = true; paused = false;
+  const d = VN.done; VN.done = null; if (d) d();
+}
+function chapterCard(top, title, ms = 2600) {
+  const el = $('chapterCard'); el.querySelector('small').textContent = top; el.querySelector('b').textContent = title;
+  el.hidden = false; el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+  setTimeout(() => { el.hidden = true; }, ms);
+}
+
+// ---------- objective line, marker beam and minimap blip ----------
+const OBJ = { target: null, beam: null };
+function setObjective(text) { const el = $('obj'); el.hidden = !text; el.textContent = text ? '▶ ' + text : ''; }
+function setTarget(t) { // t: {x,z} or an object with mesh/position, or null
+  OBJ.target = t;
+  if (!OBJ.beam) {
+    const g = new THREE.Group();
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 40, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0xffd04a, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+    beam.position.y = 20; g.add(beam);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.1, 0.08, 6, 24), new THREE.MeshBasicMaterial({ color: 0xffd04a })); ring.rotation.x = Math.PI / 2; ring.position.y = 0.15; g.add(ring);
+    OBJ.beam = g; scene.add(g);
+  }
+  OBJ.beam.visible = !!t;
+}
+function targetPos() {
+  const t = OBJ.target; if (!t) return null;
+  if (t.mesh) return [t.mesh.position.x, t.mesh.position.z];
+  return [t.x, t.z];
+}
+function objTick(dt) {
+  if (!OBJ.beam || !OBJ.beam.visible) return;
+  const p = targetPos(); if (!p) return;
+  OBJ.beam.position.set(p[0], G(p[0], p[1]), p[1]);
+  OBJ.beam.children[1].scale.setScalar(1 + Math.sin(performance.now() / 300) * 0.15);
+}
+function drawObjBlip(g) {
+  const p = targetPos(); if (!p) return;
+  const R = 54, tx = (p[0] - player.x) * miniScale, tz = (p[1] - player.z) * miniScale, d = Math.hypot(tx, tz), k = d > R ? R / d : 1;
+  g.save(); g.translate(tx * k, tz * k); g.rotate(Math.PI / 4); g.fillStyle = '#ffd04a'; g.strokeStyle = '#16121c'; g.lineWidth = 1.5; g.fillRect(-4, -4, 8, 8); g.strokeRect(-4, -4, 8, 8); g.restore();
+}
+
+// ---------- the script ----------
+const LINES_INTRO = [
+  { who: 'narr', text: 'Camberwell, SE5. Late autumn.' },
+  { who: 'frank', text: 'Four years away. The caff’s a sourdough place, the launderette does oat lattes, and Nan’s got a letter.' },
+  { who: 'frank', text: '“Dear Resident. Exciting news! Your home has been selected for Regeneration.”' },
+  { who: 'frank', text: 'Out by spring, unless she “buys into the new development”. Ten grand deposit.' },
+  { who: 'frank', text: 'Ten grand. I’ve got seventy-five quid and a jacket.' },
+  { who: 'frank', text: 'Tony at the DIY place on Church Street always had a soft spot for Nan. He might have work.' },
+];
+const LINES_TONY_1 = [
+  { who: 'tony', text: 'Frankie! Look at the size of you. How’s your nan?' },
+  { who: 'frank', text: 'Being regenerated.' },
+  { who: 'tony', text: 'Ah. Them. Listen, I’ve got a job, if you’re not squeamish.' },
+  { who: 'tony', text: 'Big Puff, the vape lot down the Peckham Road end, owe me four hundred quid. For… plumbing supplies.' },
+  { who: 'frank', text: 'Plumbing.' },
+  { who: 'tony', text: 'Plumbing. Their rider does collections on a Munchr moped. Tail him, wait till he stops, and take the bag.' },
+  { who: 'tony', text: 'Don’t lose him. And don’t make a scene. Well. Not a big one.' },
+];
+const LINES_LOST = [{ who: 'phone', text: 'TONY: You lost him?! He goes round again in a bit. Get back down the vape shops.' }];
+const LINES_TONY_2 = [
+  { who: 'tony', text: 'Is that my four hundred? Beautiful. You didn’t hurt anyone?' },
+  { who: 'tony', text: '…Don’t answer that.' },
+  { who: 'tony', text: 'Two hundred for you. The rest is for “handling”. Plumbing’s a cut-throat business.' },
+  { who: 'tony', text: 'And the back room’s yours now. Mates’ rates.' },
+  { who: 'frank', text: 'Nine thousand eight hundred to go.' },
+];
+const LINES_COUNCILLOR = [
+  { who: 'phone', text: 'UNKNOWN: Hi Frank! Heard you’re helping your nan :) The council LOVES a community entrepreneur.' },
+  { who: 'phone', text: 'UNKNOWN: Fancy a chat about the regeneration? Lucas Gardens, tomorrow. Cllr D x' },
+  { who: 'frank', text: 'How has the council got my number?' },
+];
+
+// ---------- the story engine ----------
+// story progress lives in the save slot: { ch, mission, cp (checkpoint), done: [] }
+const STORY = { on: false, s: null, step: null, t: 0, data: {} };
+function saveStory() { store.set('story', STORY.s); }
+const STEPS = {};
+function goStep(id) {
+  STORY.step = id; STORY.t = 0; STORY.data.stepT = 0;
+  const st = STEPS[id]; if (st.cp) { STORY.s.cp = id; saveStory(); }
+  st.start && st.start();
+}
+function failMission(lines, back) {
+  setTarget(null); setObjective('');
+  const go = () => goStep(back);
+  if (lines) vn(lines, go); else go();
+}
+STEPS.intro = { start() { setObjective(''); vn(LINES_INTRO, () => { chapterCard('Chapter 1', 'Last Order'); goStep('go_shop'); }); } };
+STEPS.go_shop = {
+  cp: true,
+  start() { setTarget({ x: SHOP.x, z: SHOP.z }); },
+  tick() {
+    const d = Math.hypot(player.x - SHOP.x, player.z - SHOP.z);
+    setObjective(`Go to SE5 DIY Supplies on Church Street · ${Math.round(d)} m`);
+    if (d < 4 && !veh.active) { setTarget(null); setObjective(''); vn(LINES_TONY_1, () => goStep('tail')); return true; }
+  },
+};
+STEPS.tail = {
+  cp: true,
+  start() {
+    const c = spawnMarkedRider(); STORY.data.rider = c; STORY.data.tailT = 0; STORY.data.lostT = 0; STORY.data.engaged = false;
+    c.stop = 1e9; // he waits outside the vape shops until Frank turns up
+    setTarget(c);
+  },
+  tick(dt) {
+    const c = STORY.data.rider;
+    if (!couriers.includes(c)) { STORY.data.dropAt = [c.mesh.position.x, c.mesh.position.z]; goStep('grab'); return true; }
+    const d = Math.hypot(player.x - c.mesh.position.x, player.z - c.mesh.position.z);
+    if (!STORY.data.engaged) {
+      setObjective(`Find the Munchr rider at the vape shops on Peckham Road · ${Math.round(d)} m`);
+      if (d < 45) { STORY.data.engaged = true; c.stop = 0; say(c.rider, 'dealer', { dur: 2.4 }); toast('<b>He’s off</b>Keep him in sight.', 2200); }
+      return;
+    }
+    if (d < 70) { STORY.data.tailT += dt; STORY.data.lostT = 0; } else STORY.data.lostT += dt;
+    const left = Math.max(0, 40 - STORY.data.tailT);
+    setObjective(d < 70 ? `Tail the Munchr rider · ${Math.round(d)} m · stops in ${Math.ceil(left)} s` : `You’re falling behind · ${Math.round(d)} m`);
+    if (STORY.data.lostT > 6 || d > 160) { removeRider(c); failMission(LINES_LOST, 'tail'); return true; }
+    if (left <= 0) { c.stop = 1e9; c.offWant = c.r.w / 2 + 0.6; say(c.rider, 'dealer', { dur: 3 }); goStep('takedown'); return true; }
+  },
+};
+STEPS.takedown = {
+  tick() {
+    const c = STORY.data.rider;
+    if (!couriers.includes(c)) { STORY.data.dropAt = [c.mesh.position.x, c.mesh.position.z]; goStep('grab'); return true; }
+    const d = Math.hypot(player.x - c.mesh.position.x, player.z - c.mesh.position.z);
+    setObjective(`He’s stopped. Knock him off the moped · ${Math.round(d)} m`);
+    if (d > 160) { removeRider(c); failMission(LINES_LOST, 'tail'); return true; }
+  },
+};
+STEPS.grab = {
+  start() {
+    const [x, z] = STORY.data.dropAt;
+    const bag = new THREE.Group(); const b = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.4, 0.3), lam(0xff7a1a)); b.position.y = 0.2; bag.add(b);
+    const s = new THREE.Mesh(new THREE.BoxGeometry(0.47, 0.06, 0.32), lam(0xf4f0ff)); s.position.y = 0.32; bag.add(s);
+    const [bx, bz] = freeSpot(x + 1, z); bag.position.set(bx, G(bx, bz), bz); scene.add(bag);
+    STORY.data.bag = { mesh: bag, x: bx, z: bz }; setTarget(STORY.data.bag);
+  },
+  tick() {
+    const b = STORY.data.bag; b.mesh.rotation.y += 0.03;
+    const d = Math.hypot(player.x - b.x, player.z - b.z);
+    setObjective(`Grab the bag · ${Math.round(d)} m`);
+    if (d < 1.6 && !veh.active) {
+      scene.remove(b.mesh); setTarget(null);
+      addHeat(Math.max(0, STAR_AT[1] + 0.5 - wanted.heat)); // two stars: someone rang it in
+      provoke(GANGS[1]);
+      toast('<b>Got it</b>Someone’s rung the police. And Big Puff are not happy.', 2600);
+      goStep('escape'); return true;
+    }
+  },
+};
+STEPS.escape = {
+  cp: false,
+  tick() {
+    setObjective(wanted.stars ? 'Lose the police' : 'Lost them');
+    if (wanted.stars === 0) { STORY.s.cp = 'return'; saveStory(); goStep('return'); return true; }
+  },
+};
+STEPS.return = {
+  cp: true,
+  start() { setTarget({ x: SHOP.x, z: SHOP.z }); },
+  tick() {
+    const d = Math.hypot(player.x - SHOP.x, player.z - SHOP.z);
+    setObjective(wanted.stars ? 'Lose the police first' : `Take the bag back to Tony · ${Math.round(d)} m`);
+    if (d < 4 && !veh.active && wanted.stars === 0) {
+      setTarget(null); setObjective('');
+      vn(LINES_TONY_2, () => {
+        wallet.cash += 200; store.set('wallet', wallet.cash); updateWallet();
+        toast('<b>+£200</b>From Tony. Back room unlocked.', 2400);
+        setTimeout(() => vn(LINES_COUNCILLOR, () => {
+          STORY.s.done = (STORY.s.done || []).concat('last_order'); STORY.s.cp = 'ch1_done'; saveStory();
+          chapterCard('Chapter 1 complete', 'Last Order', 3200);
+          setObjective('Free roam. Chapter 2 is on its way.');
+          setTimeout(() => setObjective(''), 8000);
+          STORY.step = null;
+        }), 1200);
+      });
+      return true;
+    }
+  },
+};
+STEPS.ch1_done = { start() { STORY.step = null; setObjective(''); } };
+// the marked rider: a dealer on a Munchr moped, leaving the Peckham Road vape shops
+function spawnMarkedRider() {
+  const c = makeCourier(true);
+  c.app = COURIER_APPS.find((a) => a.name === 'Munchr') || c.app;
+  const gx = GANGS[1].x, gz = GANGS[1].z;
+  let best = null;
+  for (const r of courierRoads) for (let k = 0; k < r.P.length; k++) { const d = Math.hypot(r.P[k][0] - gx, r.P[k][1] - gz); if (!best || d < best.d) best = { d, r, s: r.cum[k] }; }
+  c.r = best.r; c.d = best.s; c.dir = 1; c.v = 0; c.cruise = 8.5; c.dealT = 1e9; c.marked = true; c.hp = 2;
+  couriers.push(c);
+  return c;
+}
+function removeRider(c) { const i = couriers.indexOf(c); if (i >= 0) couriers.splice(i, 1); scene.remove(c.mesh); }
+function storyTick(dt) {
+  objTick(dt);
+  if (!STORY.on || !STORY.step || VN.open) return;
+  // dying mid-mission sends you back to the last checkpoint once you've come round
+  if (combat.state === 'dead') { STORY.data.died = true; return; }
+  if (STORY.data.died) {
+    STORY.data.died = false;
+    if (STORY.data.rider) removeRider(STORY.data.rider);
+    if (STORY.data.bag) scene.remove(STORY.data.bag.mesh);
+    setTarget(null);
+    toast('<b>Mission failed</b>Back to the last checkpoint.', 2400);
+    goStep(STORY.s.cp && STEPS[STORY.s.cp] ? STORY.s.cp : 'go_shop'); return;
+  }
+  STORY.t += dt;
+  const st = STEPS[STORY.step]; if (st && st.tick) st.tick(dt);
+}
+function startStory(fresh) {
+  STORY.on = true; STORY.data = {};
+  if (fresh || !STORY.s) { STORY.s = { ch: 1, mission: 'last_order', cp: 'intro', done: [] }; saveStory(); }
+  const cp = STORY.s.cp || 'intro';
+  if (cp === 'ch1_done') { STORY.step = null; return; }
+  if (cp !== 'intro') chapterCard('Chapter 1', 'Last Order');
+  goStep(cp);
+}
+
+// ---------- save slots ----------
+function slotSummary(n) {
+  const k = (key) => { try { return JSON.parse(localStorage.getItem(`cambers:s${n}:${key}`)); } catch { return null; } };
+  const st = k('story'), cash = k('wallet'), at = k('savedAt');
+  if (!st && cash === null) return null;
+  const where = !st ? 'Free roam' : st.cp === 'ch1_done' ? 'Chapter 1 complete' : 'Chapter 1 · Last Order';
+  return `${st ? 'Frank · ' : ''}${where} · £${Math.round(cash || 0)}${at ? ' · ' + new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : ''}`;
+}
+function renderSlots() {
+  const box = $('slots'); box.innerHTML = '';
+  for (let n = 1; n <= 3; n++) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'slot' + (n === SLOT ? ' on' : '');
+    const sum = slotSummary(n);
+    b.innerHTML = `<span>Slot ${n}</span><small>${sum ? escapeHtml(sum) : 'Empty'}</small>`;
+    b.addEventListener('click', () => { setSlot(n); renderSlots(); });
+    box.appendChild(b);
+  }
+  const has = !!slotSummary(SLOT), st = store.get('story');
+  $('start').textContent = has ? (st ? 'Continue story' : 'Continue') : 'Free roam';
+  $('newStory').textContent = st ? 'Restart story' : 'New story';
+  $('newStory').classList.remove('confirm');
+}
+// switch the live game over to a slot's saved state
+function setSlot(n) {
+  SLOT = n; try { localStorage.setItem('cambers:slot', String(n)); } catch {}
+  wallet.cash = +(store.get('wallet') || 0); updateWallet();
+  owned.clear(); for (const id of store.get('owned') || ['fists']) owned.add(id);
+  Object.assign(rep, { flat: 0, puff: 0, beau: 0 }, store.get('rep') || {});
+  wanted.best = +(store.get('bestRun') || 0);
+  STORY.s = store.get('story');
+  const pos = store.get('pos');
+  if (pos && isFinite(pos[0])) { teleport(pos[0], pos[1]); player.face = pos[2] || 0; } else { const [gx, gz] = toXZ(51.47425, -0.09238); teleport(gx, gz); }
+  if (!hasWeapon(WEAPONS[combat.weapon].id)) setWeapon(0);
+}
+function beginPlay(story, fresh) {
+  $('intro').hidden = true; started = true;
+  try { navigator.wakeLock && navigator.wakeLock.request('screen').catch(() => {}); } catch {}
+  $('vitals').hidden = false;
+  store.set('savedAt', Date.now()); if (store.get('wallet') === null) store.set('wallet', wallet.cash);
+  if (story) startStory(fresh);
+  else toast('<b>Camberwell, SE5</b>Hurt people and the Met will come for you. Children and dogs are off limits.', 3800);
+}
+
 async function start(saved) {
   saved = saved || {};
   const status = $('status');
@@ -4960,18 +5332,22 @@ async function start(saved) {
   if (pos && isFinite(pos[0])) { player.x = pos[0]; player.z = pos[1]; player.face = pos[2] || 0; cam.yaw = pos[3] || cam.yaw; [player.x, player.z] = freeSpot(player.x, player.z); }
   else teleport(gx, gz);
   cam.x = player.x + 6; cam.z = player.z + 6; cam.y = 6;
-  const btn = $('start'); btn.disabled = false; btn.textContent = 'Hit the streets';
+  const btn = $('start'); btn.disabled = false; $('newStory').disabled = false; renderSlots();
   btn.focus({ preventScroll: true });
 }
-$('start').addEventListener('click', () => {
-  $('intro').hidden = true; started = true;
-  try { navigator.wakeLock && navigator.wakeLock.request('screen').catch(() => {}); } catch {}
-  $('vitals').hidden = false;
-  toast('<b>Camberwell, SE5</b>Hurt people and the Met will come for you. Children and dogs are off limits.', 3800);
+$('start').addEventListener('click', () => beginPlay(!!store.get('story'), false));
+$('newStory').addEventListener('click', () => {
+  const b = $('newStory');
+  if (store.get('story') && !b.classList.contains('confirm')) { b.classList.add('confirm'); b.textContent = 'Tap again to restart'; return; }
+  const [gx, gz] = toXZ(51.47425, -0.09238); teleport(gx, gz);
+  beginPlay(true, true);
 });
+$('vn').addEventListener('click', (e) => { if (e.target.id !== 'vnSkip') vnNext(); });
+$('vnSkip').addEventListener('click', (e) => { e.stopPropagation(); vnClose(); });
+addEventListener('keydown', (e) => { if (VN.open && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); vnNext(); } });
 window.claude?.hot?.snapshot?.(() => ({ pos: [player.x, player.z, player.face, cam.yaw] }));
 requestAnimationFrame(frame);
 window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
-window.__cambers = { CAFES, openCafe, explode, rockets, fireRocket, propList, damageProp, breakProp, TOD, GANGS, gangMembers, hitGang, rep, couriers, hitCourier, knockCourier, wallet, owned, cashDrops, SHOP, openShop, closeShop, spawnCash, buildPlayerMesh, setWeapon, WEAPONS, throwOff, player, cam, get world() { return world; }, G, hitCivilian, copShots, veh, drivables, enterVehicle, exitVehicle, blood, bubbles, combat, wanted, police, ragdolls, spawnAlien, get ufo() { return ufo; }, dogs, physObjs, movers, toXZ, teleport, renderer, scene };
+window.__cambers = { STORY, STEPS, goStep, VN, vnNext, store, setSlot, CAFES, openCafe, explode, rockets, fireRocket, propList, damageProp, breakProp, TOD, GANGS, gangMembers, hitGang, rep, couriers, hitCourier, knockCourier, wallet, owned, cashDrops, SHOP, openShop, closeShop, spawnCash, buildPlayerMesh, setWeapon, WEAPONS, throwOff, player, cam, get world() { return world; }, G, hitCivilian, copShots, veh, drivables, enterVehicle, exitVehicle, blood, bubbles, combat, wanted, police, ragdolls, spawnAlien, get ufo() { return ufo; }, dogs, physObjs, movers, toXZ, teleport, renderer, scene };
 })();
 </script>
