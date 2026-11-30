@@ -3176,7 +3176,7 @@ function makeMoped(col) {
   return g;
 }
 const VSPEC = { car: { half: [0.92, 2.17], max: 31, accel: 14, steer: 2.0, rev: 8, seatY: 0 }, moped: { half: [0.35, 0.85], max: 21, accel: 12, steer: 2.7, rev: 4, seatY: 0.78 }, ebike: { half: [0.3, 0.85], max: 8.5, accel: 5, steer: 2.6, rev: 2, seatY: 0.86 } };
-const twoWheel = (k) => k === 'moped' || k === 'ebike';
+const twoWheel = (k) => k === 'moped' || k === 'ebike' || k === 'cargo';
 function addDrivable(mesh, kind, x, z, h) {
   const d = { mesh, kind, x, z, h, v: 0, segs: [] }; mesh.position.set(x, G(x, z), z); mesh.rotation.order = 'YXZ'; mesh.rotation.y = h;
   if (!mesh.parent) scene.add(mesh);
@@ -4014,7 +4014,7 @@ function courierTick(dt) {
     if (c.v > 4) for (const mv of [...movers]) {
       if (mv.kind !== 'ped' && mv.kind !== 'dog') continue;
       const o = mv.mesh.position; if (Math.abs(o.x - px) > 1.2 || Math.abs(o.z - pz) > 1.2 || Math.hypot(o.x - px, o.z - pz) > 0.95) continue;
-      if (mv.kind === 'dog' || mv.child || !(c.dealer || Math.random() < 0.3) || mv.dodgeT > performance.now()) {
+      if (mv.kind === 'dog' || mv.child || c.gentle || !(c.dealer || Math.random() < 0.3) || mv.dodgeT > performance.now()) {
         // children and dogs (and the lucky) are swerved round
         const side = Math.sign((o.x - px) * fz - (o.z - pz) * fx) || 1; o.x += fz * side * 1.2; o.z -= fx * side * 1.2; mv.panic = 5; mv.dodgeT = performance.now() + 1500;
         if (mv.kind === 'ped' && performance.now() - lastCivLine > 1500) { lastCivLine = performance.now(); say(mv.mesh, 'civCourier'); }
@@ -4058,7 +4058,7 @@ function knockCourier(c, dx, dz, knock, dmg = 99, src = 'player') {
   const p = c.mesh.position;
   spawnCash(p.x, p.z, c.dealer ? 40 + 10 * Math.floor(Math.random() * 9) : 5 + 5 * Math.floor(Math.random() * 3));
   if (c.dealer) toast('<b>Dealer down</b>He was carrying a fair bit of cash.', 1800);
-  c.mesh.remove(c.moped); const d = addDrivable(c.moped, 'moped', p.x, p.z, c.mesh.rotation.y); d.mesh.rotation.z = 1.35;
+  c.mesh.remove(c.moped); const d = addDrivable(c.moped, c.vehKind || 'moped', p.x, p.z, c.mesh.rotation.y); d.mesh.rotation.z = 1.35;
   scene.remove(c.mesh);
 }
 
@@ -5174,9 +5174,9 @@ STEPS.return = {
         setTimeout(() => vn(LINES_COUNCILLOR, () => {
           STORY.s.done = (STORY.s.done || []).concat('last_order'); STORY.s.cp = 'ch1_done'; saveStory();
           chapterCard('Chapter 1 complete', 'Last Order', 3200);
-          setObjective('Free roam. Chapter 2 is on its way.');
-          setTimeout(() => setObjective(''), 8000);
+          setObjective('Enjoy the quiet. Chapter 2 starts shortly.');
           STORY.step = null;
+          setTimeout(() => { if (STORY.s && STORY.s.cp === 'ch1_done' && !STORY.step) goStep('ch2_intro'); }, 45000);
         }), 1200);
       });
       return true;
@@ -5205,6 +5205,7 @@ function storyTick(dt) {
     STORY.data.died = false;
     if (STORY.data.rider) removeRider(STORY.data.rider);
     if (STORY.data.bag) scene.remove(STORY.data.bag.mesh);
+    if (STORY.data.phil && couriers.includes(STORY.data.phil)) removeRider(STORY.data.phil);
     setTarget(null);
     toast('<b>Mission failed</b>Back to the last checkpoint.', 2400);
     goStep(STORY.s.cp && STEPS[STORY.s.cp] ? STORY.s.cp : 'go_shop'); return;
@@ -5214,19 +5215,179 @@ function storyTick(dt) {
 }
 function startStory(fresh) {
   STORY.on = true; STORY.data = {};
+  if (!fresh) STORY.s = store.get('story') || STORY.s; // pick up the slot's saved progress
   if (fresh || !STORY.s) { STORY.s = { ch: 1, mission: 'last_order', cp: 'intro', done: [] }; saveStory(); }
   const cp = STORY.s.cp || 'intro';
-  if (cp === 'ch1_done') { STORY.step = null; return; }
+  if (cp === 'ch1_done') { goStep('ch2_intro'); return; }
+  if (cp === 'ch2_done') { STORY.step = null; return; }
+  if (cp.startsWith('ch2')) { chapterCard('Chapter 2', 'Community Engagement'); goStep(cp); return; }
   if (cp !== 'intro') chapterCard('Chapter 1', 'Last Order');
   goStep(cp);
 }
+
+// ---------- Chapter 2: "Community Engagement" ----------
+PORTRAITS.cllr = { skin: '#f2c9a5', shade: '#c8987a', hair: '#e8d8a0', top: '#1f2a44', trim: '#c8102e', bg: ['#1f2a44', '#5c78c8'], bob: true, earrings: true };
+NAMES.cllr = 'Cllr D';
+{ // a blonde bob and earrings for the councillor's portrait
+  const base = drawPortrait;
+  drawPortrait = function (cv, who) {
+    base(cv, who); const p = PORTRAITS[who]; if (!p || !p.bob) return;
+    const g = cv.getContext('2d'), R = (c, x, y, w, h) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+    R(p.hair, 11, 6, 26, 8); R(p.hair, 11, 12, 4, 20); R(p.hair, 33, 12, 4, 20); R(p.hair, 15, 12, 12, 4); R('#c8b070', 12, 30, 3, 2); R('#c8b070', 33, 30, 3, 2);
+    R('#f2c14e', 13, 28, 1, 3); R('#f2c14e', 34, 28, 1, 3);
+    R('#c8102e', 22, 42, 4, 14); R('#f4f0ff', 21, 50, 6, 5); // lanyard and badge
+    R('#c8384a', 20, 33, 8, 1);
+  };
+}
+// Brenda: a wooden-boxed cargo bike, the petition inside
+function makeCargoBike() {
+  const g = new THREE.Group();
+  const b = (w, h, d, col, x, y, z, rx = 0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), lam(col)); m.position.set(x, y, z); m.rotation.x = rx; m.castShadow = true; g.add(m); return m; };
+  for (const z of [-0.95, 0.85]) b(0.07, 0.6, 0.6, 0x22262a, 0, 0.3, z);
+  b(0.08, 0.08, 1.7, 0x2f4a3a, 0, 0.45, -0.05);
+  b(0.7, 0.55, 0.85, 0xc89a5a, 0, 0.7, 0.55);                   // the box
+  b(0.72, 0.06, 0.87, 0x8a6a3a, 0, 0.99, 0.55);
+  b(0.5, 0.02, 0.36, 0xf4f0ea, 0, 1.03, 0.55);                   // the petition
+  b(0.08, 0.55, 0.08, 0x2f4a3a, 0, 0.8, -0.55, -0.2);
+  b(0.2, 0.06, 0.28, 0x22262a, 0, 1.05, -0.6);
+  b(0.58, 0.05, 0.05, 0x22262a, 0, 1.15, -0.2);
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 0.2), signTex('BRENDA', '#2f4a3a', '#f3e4b9')); sign.position.set(0, 0.75, 0.985); g.add(sign);
+  return g;
+}
+// the council's recycling point on Camberwell Station Road
+function recyclingPoint() {
+  if (STORY.data.dump) return STORY.data.dump;
+  const r = world.roads.find((q) => q.name === 'Camberwell Station Road' && q.P.length > 1) || world.roads.find((q) => q.kind === 0 && q.P.length > 3);
+  const cum = pathLen(r.P), [x, z, dx, dz] = sampleAt(r.P, cum, cum[cum.length - 1] * 0.5), off = r.w / 2 + 2.2;
+  let px = x + dz * off, pz = z - dx * off; if (world.insideBuilding(px, pz)) { px = x - dz * off; pz = z + dx * off; }
+  const grp = new THREE.Group(); grp.position.set(px, G(px, pz), pz); grp.rotation.y = Math.atan2(dx, dz);
+  [[0x2f7a4a, -1.3], [0x2f6db5, 0], [0x6b6b70, 1.3]].forEach(([c, o]) => { const m = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.3, 1.0), lam(c)); m.position.set(o, 0.65, 0); m.castShadow = true; grp.add(m); const l = new THREE.Mesh(new THREE.BoxGeometry(1.14, 0.08, 1.04), lam(0x22262a)); l.position.set(o, 1.32, 0); grp.add(l); });
+  const sg = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 0.4), signTex('RECYCLING POINT', '#2f7a4a', '#ffffff')); sg.position.set(0, 1.75, 0.51); grp.add(sg);
+  scene.add(grp);
+  return (STORY.data.dump = { x: px, z: pz, grp });
+}
+VSPEC.cargo = { half: [0.42, 1.25], max: 7, accel: 4, steer: 2.1, rev: 2, seatY: 0.92 };
+const LINES_CH2_PHONE = [{ who: 'phone', text: 'UNKNOWN: Morning Frank! Lucas Gardens, by the fountain. I’ll be the one with the lanyard. Cllr D x' }];
+const LINES_CLLR_1 = [
+  { who: 'cllr', text: 'Frank! Davina. Cabinet Member for Regeneration, Placemaking and Joy.' },
+  { who: 'frank', text: 'Joy.' },
+  { who: 'cllr', text: 'It’s a new portfolio. Now, your nan. Terrible. These things are so complicated.' },
+  { who: 'cllr', text: 'Something that is NOT complicated: the Grove Lane Residents’ Association are trying to block the Camberwell Yards scheme. Two thousand signatures.' },
+  { who: 'cllr', text: 'Their chair, Philippa, keeps the petition in her cargo bike. She calls it Brenda.' },
+  { who: 'frank', text: 'You want me to nick a bike off a woman called Philippa.' },
+  { who: 'cllr', text: 'I want the planning committee to have a smooth meeting. Take it to the recycling point on Camberwell Station Road. Very green.' },
+  { who: 'cllr', text: 'Five hundred pounds, and I’ll put in a word about your nan. Off the record, obviously.' },
+];
+const LINES_DUMP = [{ who: 'frank', text: 'Two thousand signatures. Recycled. Very on brand.' }];
+const LINES_CLLR_2 = [
+  { who: 'phone', text: 'Cllr D: Marvellous! Planning committee is Thursday. Five hundred in your account. Well, an account x' },
+  { who: 'phone', text: 'Cllr D: Oh, and Frank? Camberwell Yards. It’s your nan’s estate. Don’t take it personally. Regeneration is for everyone! x' },
+  { who: 'frank', text: '…She’s knocking down Nan’s block. And I just helped.' },
+];
+LINES.philippa = ['That’s BRENDA!', 'I’m calling the Camberwell Society!', 'Do you know who my husband is?!', 'This is a conservation area!', 'Somebody film this!'];
+STEPS.ch2_intro = {
+  start() {
+    if (TOD.mode === 0) TOD.hour = 10.2; // next morning
+    chapterCard('Chapter 2', 'Community Engagement');
+    setTimeout(() => vn(LINES_CH2_PHONE, () => goStep('ch2_meet')), 2700);
+  },
+};
+STEPS.ch2_meet = {
+  cp: true,
+  start() {
+    const pk = (world.parks || []).find((p) => p.name === 'Lucas Gardens');
+    const [cx, cz] = pk ? [pk.P.reduce((s, p) => s + p[0], 0) / pk.P.length, pk.P.reduce((s, p) => s + p[1], 0) / pk.P.length] : toXZ(51.47299, -0.08235);
+    const [x, z] = freeSpot(cx, cz);
+    if (!STORY.data.cllr) {
+      const m = makeChar({ top: 0x1f2a44, legs: 0x1f2a44, skin: 0xf2c9a5, hair: 0xe8d8a0, shoe: 0x16121c });
+      applyFace(m, 9); addTo(m.userData.torso, new THREE.BoxGeometry(0.06, 0.4, 0.02), 0xc8102e, 0, 0.1, 0.17); addTo(m.userData.torso, new THREE.BoxGeometry(0.14, 0.18, 0.02), 0xf4f0ff, 0, -0.1, 0.18);
+      m.position.set(x, G(x, z), z); scene.add(m); STORY.data.cllr = m;
+    }
+    setTarget({ x, z });
+  },
+  tick(dt) {
+    const m = STORY.data.cllr; animChar(m, 0, dt);
+    m.rotation.y = Math.atan2(player.x - m.position.x, player.z - m.position.z);
+    const d = Math.hypot(player.x - m.position.x, player.z - m.position.z);
+    setObjective(`Meet Cllr D at Lucas Gardens · ${Math.round(d)} m`);
+    if (d < 3.5 && !veh.active) { setTarget(null); setObjective(''); vn(LINES_CLLR_1, () => { scene.remove(m); STORY.data.cllr = null; goStep('ch2_bike'); }); return true; }
+  },
+};
+STEPS.ch2_bike = {
+  cp: true,
+  start() {
+    const c = makeCourier(false);
+    c.mesh.remove(c.moped); c.moped = makeCargoBike(); c.mesh.add(c.moped);
+    // Philippa: gilet, tote, helmet
+    if (STORY.data.phil && couriers.includes(STORY.data.phil)) removeRider(STORY.data.phil);
+    const u = c.rider.userData; u.torso.children.forEach((o) => { const q = o.geometry && o.geometry.parameters; if (q && q.width >= 0.58 && (q.depth === 0.46 || q.depth === 0.48)) o.visible = false; }); // no delivery bag
+    addTo(u.torso, new THREE.BoxGeometry(0.58, 0.5, 0.36), 0x2f4a3a, 0, 0.06, 0);
+    c.vehKind = 'cargo'; c.dealer = false; c.gentle = true; c.marked = true; c.cruise = 4.2; c.dealT = 1e9; c.hp = 2;
+    const roads = courierRoads.filter((r) => FLAT_WHITE_STREETS.has(r.name)), r = roads[0] || courierRoads[0];
+    c.r = r; c.d = r.cum[r.cum.length - 1] * 0.3; c.dir = 1; c.v = 0; c.philippa = true;
+    couriers.push(c); STORY.data.phil = c;
+    setTarget(c);
+  },
+  tick() {
+    const c = STORY.data.phil;
+    if (!couriers.includes(c)) {
+      // she's off; the bike is there to take
+      const bike = drivables.find((d) => d.mesh === c.moped);
+      if (!bike) { setObjective(''); failMission(null, 'ch2_bike'); return true; }
+      STORY.data.bike = bike; say(c.rider, 'philippa', { dur: 2.6 }); goStep('ch2_take'); return true;
+    }
+    const d = Math.hypot(player.x - c.mesh.position.x, player.z - c.mesh.position.z);
+    if (d < 10 && Math.random() < 0.01) say(c.rider, 'philippa', { dur: 2 });
+    setObjective(d > 40 ? `Find Philippa’s cargo bike around the Grove · ${Math.round(d)} m` : 'Knock Philippa off Brenda');
+  },
+};
+STEPS.ch2_take = {
+  start() { setTarget(STORY.data.bike); },
+  tick() {
+    const b = STORY.data.bike;
+    if (!drivables.includes(b) && veh.active !== b) { failMission(null, 'ch2_bike'); return true; }
+    setObjective('Get on the cargo bike');
+    if (veh.active === b) {
+      addHeat(Math.max(0, STAR_AT[0] + 0.5 - wanted.heat)); provoke(GANGS[0]);
+      toast('<b>The Flat Whites</b>are not having it.', 2200);
+      goStep('ch2_dump'); return true;
+    }
+  },
+};
+STEPS.ch2_dump = {
+  start() { const p = recyclingPoint(); setTarget({ x: p.x, z: p.z }); },
+  tick() {
+    const b = STORY.data.bike, p = recyclingPoint();
+    if (veh.active !== b) {
+      if (!drivables.includes(b)) { failMission(null, 'ch2_bike'); return true; }
+      setTarget(b); setObjective('Get back on the cargo bike'); return;
+    }
+    setTarget({ x: p.x, z: p.z });
+    const d = Math.hypot(player.x - p.x, player.z - p.z);
+    setObjective(`Take the petition to the recycling point on Camberwell Station Road · ${Math.round(d)} m`);
+    if (d < 7) {
+      setTarget(null); setObjective('');
+      b.mesh.children.forEach((o) => { if (o.geometry && o.geometry.parameters && o.geometry.parameters.depth === 0.36 && o.geometry.parameters.height === 0.02) o.visible = false; }); // the petition's gone
+      vn(LINES_DUMP, () => setTimeout(() => vn(LINES_CLLR_2, () => {
+        wallet.cash += 500; store.set('wallet', wallet.cash); updateWallet();
+        toast('<b>+£500</b>From “an account”.', 2400);
+        STORY.s.done = (STORY.s.done || []).concat('community_engagement'); STORY.s.cp = 'ch2_done'; saveStory();
+        chapterCard('Chapter 2 complete', 'Community Engagement', 3200);
+        setObjective('Free roam. Chapter 3 is on its way.'); setTimeout(() => setObjective(''), 8000);
+        STORY.step = null;
+      }), 900));
+      return true;
+    }
+  },
+};
+STEPS.ch2_done = { start() { STORY.step = null; setObjective(''); } };
 
 // ---------- save slots ----------
 function slotSummary(n) {
   const k = (key) => { try { return JSON.parse(localStorage.getItem(`cambers:s${n}:${key}`)); } catch { return null; } };
   const st = k('story'), cash = k('wallet'), at = k('savedAt');
   if (!st && cash === null) return null;
-  const where = !st ? 'Free roam' : st.cp === 'ch1_done' ? 'Chapter 1 complete' : 'Chapter 1 · Last Order';
+  const where = !st ? 'Free roam' : st.cp === 'ch2_done' ? 'Chapter 2 complete' : st.cp === 'ch1_done' || (st.cp || '').startsWith('ch2') ? 'Chapter 2 · Community Engagement' : 'Chapter 1 · Last Order';
   return `${st ? 'Frank · ' : ''}${where} · £${Math.round(cash || 0)}${at ? ' · ' + new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : ''}`;
 }
 function renderSlots() {

@@ -70,6 +70,11 @@ from the Peckham Road vape shops, take the bag, lose the police and Big Puff, an
 back. Visual-novel panels with pixel portraits, an objective line, a marker beam and minimap
 blip, and checkpoints (die and you retry from the last one).
 
+Chapter 2, *Community Engagement*: Cllr D, Cabinet Member for Regeneration, Placemaking and Joy,
+wants the Grove Lane Residents' Association petition against "Camberwell Yards" to disappear.
+Take Philippa's cargo bike (Brenda) and the petition to the recycling point on Camberwell Station
+Road. Camberwell Yards turns out to be Nan's estate.
+
 ## Layout
 
 | Path | What it is |
