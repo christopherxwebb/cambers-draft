@@ -1585,7 +1585,7 @@ function build(D) {
   for (const pk of parks) {
     let minx = 1e9, minz = 1e9, maxx = -1e9, maxz = -1e9;
     pk.P.forEach(([x, z]) => { minx = Math.min(minx, x); maxx = Math.max(maxx, x); minz = Math.min(minz, z); maxz = Math.max(maxz, z); });
-    const n = Math.min(120, ((maxx - minx) * (maxz - minz)) / 320);
+    const n = Math.min(320, ((maxx - minx) * (maxz - minz)) / 320); // big parks like Ruskin get proper tree cover
     for (let k = 0; k < n; k++) {
       const x = lerp(minx, maxx, rnd()), z = lerp(minz, maxz, rnd());
       if (pointInPoly(x, z, pk.P) && !W.insideBuilding(x, z) && !nearRoad(x, z, 2)) T.push([x, z]);
@@ -1889,6 +1889,7 @@ function toast(html, ms = 2600) { const t = $('toast'); t.innerHTML = html; t.cl
 
 const PLACES = [
   ['Camberwell Green', 'The green and the library', 51.47425, -0.09238],
+  ['Ruskin Park', 'Bandstand, pond and views to the City', 51.4652, -0.0932],
   ['Camberwell Church Street', 'Shops, cafés and pubs', 51.47392, -0.08960],
   ['St Giles’ Church', 'Victorian parish church', 51.47353, -0.08766],
   ['Camberwell College of Arts', 'Peckham Road', 51.47388, -0.08405],
@@ -3606,7 +3607,7 @@ function frame(now) {
   resolveContacts(dt);
   const pm = player.mesh;
   if (!player.rag && !veh.active) { pm.position.set(player.x, G(player.x, player.z), player.z); pm.rotation.set(0, player.face, 0); animChar(pm, player.speed, dt, player.turn || 0); }
-  bloodTick(dt); bubbleTick(dt); hitFxTick(dt); weatherTick(dt); cashTick(dt); shopTick(dt); cafeTick(); storyTick(dt); courierTick(dt); drivableTick(dt); rocketTick(dt); particleTick(dt); todTick(dt); if (started) gangTick(dt);
+  bloodTick(dt); bubbleTick(dt); hitFxTick(dt); weatherTick(dt); cashTick(dt); shopTick(dt); cafeTick(); storyTick(dt); edgeTick(dt); courierTick(dt); drivableTick(dt); rocketTick(dt); particleTick(dt); todTick(dt); if (started) gangTick(dt);
   if (world.beaconGlobes) world.beaconGlobes.visible = Math.floor(now / 500) % 2 === 0;
   // idle: after a few seconds standing still, get the phone out
   player.idleT = player.speed < 0.15 && !veh.active && !player.rag && !combat.held ? (player.idleT || 0) + dt : 0;
@@ -4931,8 +4932,7 @@ function openCafe() {
 }
 function closeCafe() { $('cafe').hidden = true; paused = false; }
 
-// =====================================================================================
-// STORY: visual-novel panels, objectives, markers and Chapter 1, "Last Order"
+// ==============================================================================// STORY: visual-novel panels, objectives, markers and Chapter 1, "Last Order"
 // =====================================================================================
 
 // ---------- PC-98 style pixel portraits, drawn in code ----------
@@ -5262,6 +5262,67 @@ function beginPlay(story, fresh) {
   if (story) startStory(fresh);
   else toast('<b>Camberwell, SE5</b>Hurt people and the Met will come for you. Children and dogs are off limits.', 3800);
 }
+=======
+// ---------- the edge of the map: Southwark Council has closed the road ----------
+const EDGE = { ll: [51.4598, -0.1050, 51.4800, -0.0830], box: null, warnT: 0 };
+function signMaterial(lines) {
+  const [c, g] = canvas(256, 160);
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, 256, 160); g.strokeStyle = '#c8102e'; g.lineWidth = 12; g.strokeRect(6, 6, 244, 148);
+  g.fillStyle = '#c8102e'; g.font = '900 34px Overpass, Arial, sans-serif'; g.textAlign = 'center'; g.fillText('ROAD CLOSED', 128, 52);
+  g.fillStyle = '#16121c'; g.font = '700 15px Overpass, Arial, sans-serif'; lines.forEach((l, i) => g.fillText(l, 128, 86 + i * 20));
+  return new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(c), side: THREE.DoubleSide });
+}
+function buildEdge(W) {
+  const [s, w, n, e] = EDGE.ll, [x0, z0] = toXZ(n, w), [x1, z1] = toXZ(s, e);
+  EDGE.box = [x0 + 4, z0 + 4, x1 - 4, z1 - 4];
+  const [bx0, bz0, bx1, bz1] = EDGE.box;
+  const signMat = signMaterial(['Southwark Council apologises', 'for any inconvenience']);
+  const stripe = (() => { const [c, g] = canvas(64, 16); for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#c8102e' : '#ffffff'; g.fillRect(i * 8, 0, 8, 16); } const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; return t; })();
+  let made = 0;
+  for (const r of W.roads) {
+    if (r.kind > 1 && r.kind !== 3 && r.kind !== 2) continue;
+    for (let i = 0; i < r.P.length - 1; i++) {
+      const [ax, az] = r.P[i], [cx, cz] = r.P[i + 1];
+      const inA = ax > bx0 && ax < bx1 && az > bz0 && az < bz1, inC = cx > bx0 && cx < bx1 && cz > bz0 && cz < bz1;
+      if (inA === inC) continue;
+      // where this stretch crosses the edge, a little way inside
+      let lo = 0, hi = 1; for (let k = 0; k < 20; k++) { const m = (lo + hi) / 2, x = ax + (cx - ax) * m, z = az + (cz - az) * m, inside = x > bx0 && x < bx1 && z > bz0 && z < bz1; if (inside === inA) lo = m; else hi = m; }
+      const L = Math.hypot(cx - ax, cz - az) || 1, dx = (cx - ax) / L * (inA ? 1 : -1), dz = (cz - az) / L * (inA ? 1 : -1);
+      const t = (lo + hi) / 2, px = ax + (cx - ax) * t - dx * 3, pz = az + (cz - az) * t - dz * 3;
+      const width = r.kind === 0 ? r.w + 1 : r.kind === 1 ? r.w + 0.6 : r.w + 0.6;
+      const g = new THREE.Group(); g.position.set(px, G(px, pz), pz); g.rotation.y = Math.atan2(dx, dz);
+      const board = new THREE.Mesh(new THREE.BoxGeometry(width, 0.28, 0.06), new THREE.MeshLambertMaterial({ map: stripe.clone() }));
+      board.material.map.needsUpdate = true; board.material.map.repeat.set(width / 1.2, 1); board.position.y = 0.85; g.add(board);
+      const board2 = board.clone(); board2.position.y = 0.4; g.add(board2);
+      for (let k = 0; k <= Math.ceil(width / 2.5); k++) { const lx = -width / 2 + (k * width) / Math.ceil(width / 2.5); const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.0, 0.5), lam(0x2a2d31)); leg.position.set(lx, 0.5, 0); g.add(leg); }
+      if (r.kind <= 1 && made % 1 === 0) { const sg = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.0), signMat); sg.position.set(0, 1.9, 0.05); sg.rotation.y = Math.PI; g.add(sg); const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.5, 0.08), lam(0x2a2d31)); post.position.set(0, 0.75, 0.08); g.add(post); }
+      g.traverse((o) => { if (o.isMesh) o.castShadow = true; }); scene.add(g);
+      // solid across the road
+      const ux = dz, uz = -dx, A = [px - ux * width / 2, pz - uz * width / 2], B = [px + ux * width / 2, pz + uz * width / 2];
+      W.wallGrid.addBox(Math.min(A[0], B[0]) - 1, Math.min(A[1], B[1]) - 1, Math.max(A[0], B[0]) + 1, Math.max(A[1], B[1]) + 1, [A[0], A[1], B[0], B[1], 1.0]);
+      made++;
+    }
+  }
+  return made;
+}
+function insideEdge(x, z) { const b = EDGE.box; return !b || (x > b[0] && x < b[2] && z > b[1] && z < b[3]); }
+// a soft wall everywhere else: you're turned back, politely
+function edgeTick(dt) {
+  if (!EDGE.box) return;
+  EDGE.warnT -= dt;
+  const [bx0, bz0, bx1, bz1] = EDGE.box, m = 1.5;
+  const cx = clamp(player.x, bx0 + m, bx1 - m), cz = clamp(player.z, bz0 + m, bz1 - m);
+  if ((cx !== player.x || cz !== player.z) && !player.rag) {
+    player.x = cx; player.z = cz;
+    if (veh.active) { veh.active.x = clamp(veh.active.x, bx0 + m, bx1 - m); veh.active.z = clamp(veh.active.z, bz0 + m, bz1 - m); veh.active.v *= -0.3; }
+    if (EDGE.warnT <= 0) {
+      EDGE.warnT = 6;
+      toast('<b>Road closed</b>Southwark Council apologises for any inconvenience.', 2600);
+      const of = police.find((o) => Math.hypot(o.x - player.x, o.z - player.z) < 40); if (of) say(of.mesh, 'border', { cop: true, dur: 2.6 });
+    }
+  }
+}
+LINES.border = ['Not our borough, mate.', 'That’s Lambeth. Not my problem.', 'Turn round, sunshine.', 'Council says no.'];
 
 async function start(saved) {
   saved = saved || {};
@@ -5310,7 +5371,7 @@ async function start(saved) {
   buildMini(world);
   setupShop(world, D);
   initGangs(); drawTurfs();
-  buildBrunswick(world); setupCafes(world);
+  buildBrunswick(world); setupCafes(world); buildEdge(world);
   buildPlaces();
   buildPlayerMesh(); updateWallet();
   if ($('modelBtn')) $('modelBtn').addEventListener('click', () => {
@@ -5348,6 +5409,6 @@ addEventListener('keydown', (e) => { if (VN.open && (e.key === ' ' || e.key === 
 window.claude?.hot?.snapshot?.(() => ({ pos: [player.x, player.z, player.face, cam.yaw] }));
 requestAnimationFrame(frame);
 window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
-window.__cambers = { STORY, STEPS, goStep, VN, vnNext, store, setSlot, CAFES, openCafe, explode, rockets, fireRocket, propList, damageProp, breakProp, TOD, GANGS, gangMembers, hitGang, rep, couriers, hitCourier, knockCourier, wallet, owned, cashDrops, SHOP, openShop, closeShop, spawnCash, buildPlayerMesh, setWeapon, WEAPONS, throwOff, player, cam, get world() { return world; }, G, hitCivilian, copShots, veh, drivables, enterVehicle, exitVehicle, blood, bubbles, combat, wanted, police, ragdolls, spawnAlien, get ufo() { return ufo; }, dogs, physObjs, movers, toXZ, teleport, renderer, scene };
+window.__cambers = { EDGE, STORY, STEPS, goStep, VN, vnNext, store, setSlot, CAFES, openCafe, explode, rockets, fireRocket, propList, damageProp, breakProp, TOD, GANGS, gangMembers, hitGang, rep, couriers, hitCourier, knockCourier, wallet, owned, cashDrops, SHOP, openShop, closeShop, spawnCash, buildPlayerMesh, setWeapon, WEAPONS, throwOff, player, cam, get world() { return world; }, G, hitCivilian, copShots, veh, drivables, enterVehicle, exitVehicle, blood, bubbles, combat, wanted, police, ragdolls, spawnAlien, get ufo() { return ufo; }, dogs, physObjs, movers, toXZ, teleport, renderer, scene };
 })();
 </script>

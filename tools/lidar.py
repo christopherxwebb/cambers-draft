@@ -16,7 +16,7 @@ LAYERS = {
   'dtm': ('lidar-composite-digital-terrain-model-dtm-1m', '13787b9a-26a4-4775-8523-806d13af58fc__Lidar_Composite_Elevation_DTM_1m'),
   'dsm': ('lidar-composite-digital-surface-model-first-return-dsm-1m', 'df4e3ec3-315e-48aa-aaaf-b5ae74d7b2bb__Lidar_Composite_Elevation_FZ_DSM_1m'),
 }
-E0, E1, N0, N1, TILE = 531500, 533400, 175600, 177600, 500
+E0, E1, N0, N1, TILE = 531500, 533400, 175100, 177600, 500
 RAW = 'raw/lidar'
 
 def fetch(layer, e0, n0):
@@ -72,7 +72,7 @@ def main():
     def game_to_bng(x, z): return to_bng.transform(LON0 + np.asarray(x) / KX, LAT0 - np.asarray(z) / KZ)
     sdtm, sdsm = sampler(dtm), sampler(dsm)
     # terrain grid in game coordinates (2 m), heights relative to the ground at the origin
-    X0, X1, Z0, Z1, S = -900, 700, -700, 920, 2.0
+    X0, X1, Z0, Z1, S = -900, 700, -700, 1580, 2.0
     xs = np.arange(X0, X1 + S, S); zs = np.arange(Z0, Z1 + S, S)
     GX, GZ = np.meshgrid(xs, zs)
     E, N = game_to_bng(GX.ravel(), GZ.ravel())

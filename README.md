@@ -82,12 +82,15 @@ blip, and checkpoints (die and you retry from the last one).
 ## Rebuilding the map
 
 ```sh
-B='51.4660,-0.1050,51.4800,-0.0830'   # south,west,north,east
+B='51.4660,-0.1050,51.4800,-0.0830'   # south,west,north,east (later extended south to 51.4598 with tools/merge-osm.py)
 curl -o raw/camberwell-osm.json --data-urlencode "data=[out:json][timeout:150];(way[\"building\"]($B);way[\"highway\"]($B);way[\"leisure\"]($B);way[\"landuse\"]($B);way[\"natural\"]($B);way[\"railway\"]($B);way[\"amenity\"]($B);node[\"amenity\"][\"name\"]($B);node[\"shop\"][\"name\"]($B);node[\"tourism\"][\"name\"]($B);node[\"natural\"=\"tree\"]($B);node[\"highway\"=\"bus_stop\"]($B););out geom;" https://overpass-api.de/api/interpreter
 node tools/build-map.mjs raw/camberwell-osm.json public/camberwell.json
 ```
 
-Widen the bounding box to grow the map.
+Widen the bounding box to grow the map. When Overpass is unavailable, download extracts from the OSM API
+(`https://api.openstreetmap.org/api/0.6/map?bbox=w,s,e,n`) and append them with
+`python3 tools/merge-osm.py raw/camberwell-osm.json raw/extract.osm`, then rebuild and rerun `tools/lidar.py`.
+The map's edge is closed with Southwark Council road-closed barriers.
 
 ## Running locally
 
